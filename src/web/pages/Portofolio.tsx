@@ -14,17 +14,30 @@ export default function Portofolio() {
   if (loading) return <Loading />
   if (error || !data) return <ErrorBox msg={error} />
 
-  const { holdings } = data
+  const { holdings, stocks } = data
   const mv = sum(holdings.map((h) => h.marketValue))
   const cost = sum(holdings.map((h) => h.costBasis))
   const est = sum(holdings.map((h) => h.estDivYear))
 
+  // Kode harus ada di daftar emiten yang terpantau
+  const picked = stocks.find((s) => s.code === form.stock_code.trim().toUpperCase())
+  const codeHint = !form.stock_code
+    ? 'Ketik kode, daftar emiten akan muncul'
+    : picked
+      ? `${picked.name} • harga terakhir ${rp(picked.close)}`
+      : 'Kode tidak ada di daftar. Pilih dari saran.'
+
   async function submit(e: FormEvent) {
     e.preventDefault()
-    setBusy(true); setMsg(null)
+    setMsg(null)
+    if (!picked) {
+      setMsg('Kode saham tidak dikenal. Pilih dari daftar saran.')
+      return
+    }
+    setBusy(true)
     try {
       await adminWrite('POST', '/api/portfolio', {
-        ...form, lots: Number(form.lots), avg_price: Number(form.avg_price)
+        ...form, stock_code: picked.code, lots: Number(form.lots), avg_price: Number(form.avg_price)
       })
       setForm({ ...form, stock_code: '', lots: '', avg_price: '' })
       reload()
@@ -91,10 +104,25 @@ export default function Portofolio() {
         </div>
       </Card>
 
-      <Card title="Tambah transaksi" sub="Isi lalu tekan Simpan. Kode saham contoh: BMRI, BBRI, ADRO.">
+      <Card title="Tambah transaksi" sub="Pilih kode dari saran, lalu isi lot dan harga beli.">
+        <datalist id="kode-saham">
+          {stocks.map((s) => (
+            <option key={s.code} value={s.code}>{s.name}</option>
+          ))}
+        </datalist>
         <form onSubmit={submit} className="grid grid-cols-1 gap-3 md:grid-cols-6">
-          <input className={inputCls} placeholder="Kode (BMRI)" value={form.stock_code}
-            onChange={(e) => setForm({ ...form, stock_code: e.target.value.toUpperCase() })} required />
+          <div>
+            <input
+              className={inputCls}
+              list="kode-saham"
+              autoComplete="off"
+              placeholder="Kode (ketik BM...)"
+              value={form.stock_code}
+              onChange={(e) => setForm({ ...form, stock_code: e.target.value.toUpperCase() })}
+              required
+            />
+            <p className={`mt-1 text-[11px] ${picked ? 'text-emerald-400' : 'text-slate-500'}`}>{codeHint}</p>
+          </div>
           <input className={inputCls} type="number" min="1" placeholder="Jumlah lot" value={form.lots}
             onChange={(e) => setForm({ ...form, lots: e.target.value })} required />
           <input className={inputCls} type="number" min="1" placeholder="Harga beli / lembar" value={form.avg_price}

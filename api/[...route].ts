@@ -8,6 +8,21 @@ const db = createClient({
 // Diatur di Vercel: Settings > Environment Variables > ADMIN_KEY
 const ADMIN_KEY = process.env.ADMIN_KEY || ''
 
+// Pastikan tabel yang dipakai menu PanenDividen ada (aman dijalankan berulang).
+let tablesReady: Promise<void> | null = null
+function ensureTables(): Promise<void> {
+  if (!tablesReady) {
+    tablesReady = (async () => {
+      await db.execute(`CREATE TABLE IF NOT EXISTS portfolios (
+        id TEXT PRIMARY KEY, portfolio_name TEXT, stock_code TEXT,
+        lots REAL, avg_price REAL, buy_date TEXT)`)
+      await db.execute(`CREATE TABLE IF NOT EXISTS wealth_items (
+        id TEXT PRIMARY KEY, category TEXT, name TEXT, amount REAL, notes TEXT)`)
+    })().catch((e) => { tablesReady = null; throw e })
+  }
+  return tablesReady
+}
+
 async function loadStocks(): Promise<any[]> {
   const master = await db.execute('SELECT * FROM stock_screener ORDER BY code ASC')
   const latest = await db.execute(`
@@ -64,6 +79,7 @@ export default async function handler(req: any, res: any) {
   const method = String(req.method || 'GET').toUpperCase()
 
   try {
+    await ensureTables()
     if (path === '/api/health') return res.status(200).json({ ok: true })
 
     // ----- BACA (publik) -----
