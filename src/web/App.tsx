@@ -7,6 +7,7 @@ import KalenderDividen from './pages/KalenderDividen'
 import Discovery from './pages/Discovery'
 import Saham from './pages/Saham'
 import Tools from './pages/Tools'
+import Framework from './pages/Framework'
 
 export default function App() {
   return (
@@ -26,6 +27,7 @@ export default function App() {
         <Route path="saham/public-expose" element={<Saham kind="public-expose" />} />
         <Route path="tools/kalkulator-dividen" element={<Tools kind="drip" />} />
         <Route path="tools/perencanaan" element={<Tools kind="plan" />} />
+        <Route path="framework" element={<Framework />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

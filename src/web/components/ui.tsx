@@ -60,3 +60,12 @@ export function ComingSoon({ title, desc }: { title: string; desc: string }) {
 export const inputCls = 'w-full rounded-lg border border-slate-700 bg-[#0b111e] px-3 py-2 text-sm text-slate-100 outline-none focus:border-amber-500'
 export const btnPrimary = 'rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50'
 export const btnGhost = 'rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800'
+
+export function Field({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="block text-xs text-slate-400">
+      {label}
+      <input className={`${inputCls} mt-1`} type="number" value={value} onChange={(e) => onChange(e.target.value)} />
+    </label>
+  )
+}

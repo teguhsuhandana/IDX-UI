@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { Home, Briefcase, Compass, Calendar, Wallet, Calculator, TrendingUp, Search } from 'lucide-react'
+import { Home, Briefcase, Compass, Calendar, Wallet, Calculator, TrendingUp, Search, BookOpen } from 'lucide-react'
 
 type Icon = React.ComponentType<{ size?: number; className?: string }>
 type Item = { to: string; label: string; icon?: Icon; end?: boolean }
@@ -23,6 +23,9 @@ const GROUPS: { title: string; items: Item[] }[] = [
     { to: '/saham/sektoral', label: 'Riset Sektoral' },
     { to: '/saham/laporan-tahunan', label: 'Laporan Tahunan' },
     { to: '/saham/public-expose', label: 'Public Expose' }
+  ] },
+  { title: 'Framework', items: [
+    { to: '/framework', label: 'SQP-ID V8.5', icon: BookOpen }
   ] },
   { title: 'Tools', items: [
     { to: '/tools/kalkulator-dividen', label: 'Kalkulator Dividen', icon: Calculator },
