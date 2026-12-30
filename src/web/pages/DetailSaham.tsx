@@ -76,7 +76,7 @@ export default function DetailSaham() {
         {hasilGerbang && (
           <>
             <p className="mb-3 text-sm text-slate-300">
-              Ember: <b className="text-amber-400">{hasilGerbang.ember === 'BELUM' ? 'belum bisa ditentukan' : hasilGerbang.ember}</b>
+              Peran: <b className="text-amber-400">{hasilGerbang.ember === 'BELUM' ? 'belum bisa ditentukan' : hasilGerbang.ember}</b>
               {' • '}Jendela {hasilGerbang.jendela} tahun{hasilGerbang.jendelaPenuh ? '' : ' (di bawah jendela penuh: beli diblokir)'}
             </p>
             <table className="w-full text-left text-sm">

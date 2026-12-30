@@ -10,7 +10,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'valuasi', label: 'Valuasi & IRR' },
   { id: 'rencana', label: 'Rencana Pensiun' },
   { id: 'cek', label: 'Cek Gerbang' },
-  { id: 'uji', label: 'Uji Kebenaran' }
+  { id: 'uji', label: 'Uji Rumus' }
 ]
 
 const TAHAP = [
@@ -64,11 +64,11 @@ function Ringkasan() {
           ))}
         </ol>
       </Card>
-      <Card title="Tiga ember" sub="Setiap saham hanya boleh masuk satu ember.">
+      <Card title="Tiga peran dalam portofolio" sub="Setiap saham hanya punya satu peran. Istilah pedoman: ember A, B, C.">
         <div className="grid gap-3 md:grid-cols-3 text-sm">
-          <div className="rounded-xl border border-emerald-900 bg-emerald-950/30 p-4"><b className="text-emerald-400">A. Dividend Machine</b><p className="mt-1 text-slate-300">Payout rata-rata 3 tahun ≥ 50%. Sumber dividen sekarang. Gerbang G1-G7.</p></div>
-          <div className="rounded-xl border border-sky-900 bg-sky-950/30 p-4"><b className="text-sky-400">B. Quality Compounder</b><p className="mt-1 text-slate-300">Payout &lt; 50%, ROE ≥ 15%, laba tumbuh ≥ 8%/th. Dividen tumbuh dan nilai modal. Gerbang Q1-Q8.</p></div>
-          <div className="rounded-xl border border-orange-900 bg-orange-950/30 p-4"><b className="text-orange-400">C. Siklikal / Peluang</b><p className="mt-1 text-slate-300">Tambahan saja, bukan dasar pensiun. Maks 10% portofolio. Gerbang C1-C6.</p></div>
+          <div className="rounded-xl border border-emerald-900 bg-emerald-950/30 p-4"><b className="text-emerald-400">A. Penghasil Dividen</b><span className="ml-1 text-[11px] text-slate-500">(Dividend Machine)</span><p className="mt-1 text-slate-300">Payout rata-rata 3 tahun ≥ 50%. Sumber dividen sekarang. Gerbang G1-G7.</p></div>
+          <div className="rounded-xl border border-sky-900 bg-sky-950/30 p-4"><b className="text-sky-400">B. Pertumbuhan Berkualitas</b><span className="ml-1 text-[11px] text-slate-500">(Quality Compounder)</span><p className="mt-1 text-slate-300">Payout &lt; 50%, ROE ≥ 15%, laba tumbuh ≥ 8%/th. Dividen tumbuh dan nilai modal. Gerbang Q1-Q8.</p></div>
+          <div className="rounded-xl border border-orange-900 bg-orange-950/30 p-4"><b className="text-orange-400">C. Siklikal dan Peluang</b><span className="ml-1 text-[11px] text-slate-500">(tambahan, bukan dasar pensiun)</span><p className="mt-1 text-slate-300">Tambahan saja, bukan dasar pensiun. Maks 10% portofolio. Gerbang C1-C6.</p></div>
         </div>
       </Card>
       <Card title="Delapan prinsip">
@@ -129,7 +129,7 @@ function Valuasi() {
       <Card title="Imbal hasil tahunan (IRR)" sub="Tingkat r yang membuat harga sekarang = nilai arus kas masa depan.">
         <p className="text-2xl font-bold">{Number.isNaN(irr) ? 'Tidak terhitung' : pct(irr)}</p>
         <p className="mt-2 text-xs text-slate-400">
-          Syarat beli ember A: IRR base ≥ Ke ({pct(ke)}). {Number.isNaN(irr) ? '' : irr >= ke ? 'Terpenuhi.' : 'Belum terpenuhi.'}
+          Syarat beli peran A: IRR base ≥ Ke ({pct(ke)}). {Number.isNaN(irr) ? '' : irr >= ke ? 'Terpenuhi.' : 'Belum terpenuhi.'}
         </p>
         <p className="mt-2 text-[11px] text-slate-500">Keluaran model dari asumsi, bukan prediksi. Ubah asumsi dan lihat sensitivitasnya.</p>
       </Card>
@@ -208,7 +208,7 @@ function Uji() {
   })
   const lulus = hasil.filter((h) => h.lulus).length
   return (
-    <Card title={`Uji kebenaran rumus: ${lulus} dari ${hasil.length} lulus`} sub="Angka acuan diambil dari pedoman V8.5 sendiri. Jika ada yang gagal, jangan pakai hasilnya.">
+    <Card title={`Uji rumus: ${lulus} dari ${hasil.length} lulus`} sub="Tab ini menguji rumus dengan angka contoh dari pedoman (AKRA). Tidak berubah walau Anda mencari saham lain. Untuk data saham, pakai tab Cek Gerbang.">
       <table className="w-full text-left text-sm">
         <thead className="text-xs uppercase text-slate-400"><tr className="border-b border-slate-800"><th className="py-2">Uji</th><th className="text-right">Hasil</th><th className="text-right">Acuan</th><th className="text-right">Status</th></tr></thead>
         <tbody>
