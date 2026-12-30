@@ -572,7 +572,7 @@ export default async function handler(req: any, res: any) {
             else k.BELUM++
           }
         }
-        res.setHeader?.('Cache-Control', 's-maxage=3600, stale-while-revalidate=86400')
+        res.setHeader?.('Cache-Control', 's-maxage=120, stale-while-revalidate=300')
         return res.status(200).json({
           sumber: 'yfinance (sekunder, UNVERIFIED). Gerbang G7 dan Q1 selalu butuh input manual.',
           ringkasan: {
@@ -603,7 +603,7 @@ export default async function handler(req: any, res: any) {
           const mr = (await db.execute({ sql: 'SELECT g7, g7_catatan, roic, wacc, diperbarui FROM gerbang_manual WHERE kode = ?', args: [code] })).rows as any[]
           if (mr[0]) manual = { g7: mr[0].g7 ?? null, g7Catatan: mr[0].g7_catatan ?? null, roic: num(mr[0].roic), wacc: num(mr[0].wacc), diperbarui: mr[0].diperbarui ?? null }
         } catch { manual = null }
-        res.setHeader?.('Cache-Control', 's-maxage=3600, stale-while-revalidate=86400')
+        res.setHeader?.('Cache-Control', 'no-store')
         return res.status(200).json({
           manual,
           sumber: 'yfinance (sekunder, UNVERIFIED)',
