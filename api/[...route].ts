@@ -219,6 +219,125 @@ const db = createClient({
 // Diatur di Vercel: Settings > Environment Variables > ADMIN_KEY
 const ADMIN_KEY = process.env.ADMIN_KEY || ''
 
+// Salinan src/web/lib/kalender.ts dan drip.ts (dijaga sinkron)
+// Jadwal dividen dari tanggal ex. Pure: tanpa impor, bisa disalin ke API.
+// Cum, recording, dan pembayaran DIPERKIRAKAN dari ex-date (aturan T+2 kira-kira, tanpa hari libur).
+// Jadwal resmi emiten harus dicek ke pengumuman BEI.
+
+export type Jenis = 'cum' | 'ex' | 'rec' | 'bayar'
+export interface Acara { tanggal: string; kode: string; jenis: Jenis; dps: number; sumber: 'historis' | 'perkiraan'; exDate: string }
+
+export const JENIS_LABEL: Record<Jenis, string> = { cum: 'Cum date', ex: 'Ex date', rec: 'Recording date', bayar: 'Pembayaran' }
+export const JENIS_WARNA: Record<Jenis, string> = { cum: '#f59e0b', ex: '#38bdf8', rec: '#a78bfa', bayar: '#34d399' }
+
+function parseIso(iso: string): Date {
+  const [y, m, d] = iso.split('-').map(Number)
+  return new Date(Date.UTC(y!, m! - 1, d!))
+}
+function formatIso(d: Date): string { return d.toISOString().slice(0, 10) }
+function geserHari(iso: string, n: number): string {
+  const d = parseIso(iso)
+  d.setUTCDate(d.getUTCDate() + n)
+  return formatIso(d)
+}
+function akhirPekan(iso: string): boolean {
+  const wd = parseIso(iso).getUTCDay()
+  return wd === 0 || wd === 6
+}
+function geserKerja(iso: string, arah: 1 | -1): string {
+  let x = iso
+  do { x = geserHari(x, arah) } while (akhirPekan(x))
+  return x
+}
+
+/** Empat acara dari satu tanggal ex: cum (1 hari kerja sebelum), ex, recording (1 hari kerja sesudah), bayar (perkiraan 14 hari sesudah recording). */
+export function acaraDariExDate(p: { kode: string; exDate: string; dps: number; sumber: 'historis' | 'perkiraan' }): Acara[] {
+  const cum = geserKerja(p.exDate, -1)
+  const rec = geserKerja(p.exDate, 1)
+  let bayar = geserHari(rec, 14)
+  if (akhirPekan(bayar)) bayar = geserKerja(bayar, 1)
+  const base = { kode: p.kode, dps: p.dps, sumber: p.sumber, exDate: p.exDate }
+  return [
+    { ...base, tanggal: cum, jenis: 'cum' },
+    { ...base, tanggal: p.exDate, jenis: 'ex' },
+    { ...base, tanggal: rec, jenis: 'rec' },
+    { ...base, tanggal: bayar, jenis: 'bayar' }
+  ]
+}
+
+// Simulasi DRIP bulanan. Pure: tanpa impor, bisa disalin ke API.
+// Asumsi: pembelian dalam lot 100 lembar di harga penutupan bulan itu. Dividen dibelikan kembali (DRIP)
+// pada bulan tanggal ex. Kotor: tanpa pajak dividen dan biaya transaksi. Hasil bukan jaminan.
+
+export interface BulanHarga { bulan: string; close: number }
+export interface DivEvent { tanggal: string; jumlah: number }
+export interface BarisDrip {
+  bulan: string; harga: number; dividenMasuk: number; lembar: number; kas: number; nilai: number
+  modalDisetor: number; lembarTanpa: number; nilaiTanpa: number; dividenTunai: number
+}
+
+export function simulasiDrip(p: { harga: BulanHarga[]; dividen: DivEvent[]; modal: number; bulanan: number; tahun: number; lotSize?: number }): BarisDrip[] {
+  const lot = p.lotSize ?? 100
+  const seri = [...p.harga].sort((a, b) => a.bulan.localeCompare(b.bulan)).slice(-(p.tahun * 12))
+  const divPerBulan = new Map<string, number>()
+  for (const d of p.dividen) {
+    const k = d.tanggal.slice(0, 7)
+    divPerBulan.set(k, (divPerBulan.get(k) ?? 0) + d.jumlah)
+  }
+  let lembar = 0, kas = 0               // DRIP
+  let lembarTanpa = 0, kasSetor = 0, dividenTunai = 0  // tanpa DRIP: dividen disimpan tunai
+  let modalDisetor = 0
+  const rows: BarisDrip[] = []
+  seri.forEach((b, i) => {
+    const perSaham = divPerBulan.get(b.bulan) ?? 0
+    // Dividen dihitung dari saham yang dipegang SEBELUM pembelian bulan ini
+    const masuk = lembar * perSaham
+    const masukTanpa = lembarTanpa * perSaham
+    kas += masuk
+    dividenTunai += masukTanpa
+    const setor = i === 0 ? p.modal : p.bulanan
+    modalDisetor += setor
+    kas += setor
+    kasSetor += setor
+    const lots = Math.floor(kas / (b.close * lot))
+    lembar += lots * lot
+    kas -= lots * lot * b.close
+    const lotsTanpa = Math.floor(kasSetor / (b.close * lot))
+    lembarTanpa += lotsTanpa * lot
+    kasSetor -= lotsTanpa * lot * b.close
+    rows.push({
+      bulan: b.bulan, harga: b.close, dividenMasuk: masuk, lembar, kas,
+      nilai: lembar * b.close + kas, modalDisetor,
+      lembarTanpa, nilaiTanpa: lembarTanpa * b.close + kasSetor + dividenTunai, dividenTunai
+    })
+  })
+  return rows
+}
+
+/** Ringkasan: nilai akhir, dividen total, return, yield on cost (dividen 12 bln / modal), pendapatan pasif per bulan. */
+export function ringkasanDrip(rows: BarisDrip[], seriHarga: BulanHarga[]) {
+  if (rows.length === 0) return null
+  const akhir = rows[rows.length - 1]!
+  const total = rows.reduce((a, r) => a + r.dividenMasuk, 0)
+  const dua12 = rows.slice(-12).reduce((a, r) => a + r.dividenMasuk, 0)
+  const seri = [...seriHarga].sort((a, b) => a.bulan.localeCompare(b.bulan))
+  const tahun = rows.length / 12
+  const h0 = seri.length ? seri[Math.max(0, seri.length - rows.length)]!.close : 0
+  const h1 = seri.length ? seri[seri.length - 1]!.close : 0
+  return {
+    nilaiAkhir: akhir.nilai,
+    nilaiTanpaDrip: akhir.nilaiTanpa,
+    modalDisetor: akhir.modalDisetor,
+    dividenTotal: total,
+    returnPersen: akhir.modalDisetor > 0 ? ((akhir.nilai - akhir.modalDisetor) / akhir.modalDisetor) * 100 : 0,
+    yoc: akhir.modalDisetor > 0 ? (dua12 / akhir.modalDisetor) * 100 : 0,
+    pendapatanBulan: dua12 / 12,
+    lembar: akhir.lembar,
+    cagrHarga: tahun > 0 && h0 > 0 ? (Math.pow(h1 / h0, 1 / tahun) - 1) * 100 : 0
+  }
+}
+
+
 // Pastikan tabel yang dipakai menu PanenDividen ada (aman dijalankan berulang).
 let tablesReady: Promise<void> | null = null
 function ensureTables(): Promise<void> {
@@ -310,6 +429,73 @@ export default async function handler(req: any, res: any) {
       if (path === '/api/candidates') {
         return res.status(200).json({ data: await loadStocks() })
       }
+      if (path === '/api/kalender') {
+        const bulanQ = url.searchParams.get('bulan') || ''
+        const bulan = /^\d{4}-\d{2}$/.test(bulanQ) ? bulanQ : new Date().toISOString().slice(0, 7)
+        const [yy, mm] = bulan.split('-').map(Number)
+        const bulanLalu = mm === 1 ? `${yy! - 1}-12` : `${yy}-${String(mm! - 1).padStart(2, '0')}`
+        const bulanDepan = mm === 12 ? `${yy! + 1}-01` : `${yy}-${String(mm! + 1).padStart(2, '0')}`
+        const hariIni = new Date().toISOString().slice(0, 10)
+        const bulanIni = hariIni.slice(0, 7)
+        const ambilBulan = async (b: string) => {
+          try {
+            return (await db.execute({ sql: "SELECT kode, tanggal, jumlah FROM fund_dividen WHERE substr(tanggal,1,7) = ?", args: [b] })).rows as any[]
+          } catch { return [] as any[] }
+        }
+        const [rLalu, rIni, rDepan] = await Promise.all([ambilBulan(bulanLalu), ambilBulan(bulan), ambilBulan(bulanDepan)])
+        const acara: any[] = []
+        const sudahAda = new Set<string>()
+        // Kejadian nyata (historis), dari ex-date tercatat
+        for (const r of [...rLalu, ...rIni, ...rDepan]) {
+          const tgl = String(r.tanggal)
+          if (tgl.slice(0, 7) === bulan) sudahAda.add(`${r.kode}|${tgl.slice(8)}`)
+          for (const a of acaraDariExDate({ kode: String(r.kode), exDate: tgl, dps: Number(r.jumlah), sumber: 'historis' })) {
+            if (a.tanggal.slice(0, 7) === bulan) acara.push(a)
+          }
+        }
+        // Perkiraan untuk bulan yang belum berlalu: ex-date tahun lalu di bulan yang sama, digeser setahun
+        if (bulan > bulanIni) {
+          const tahunLalu = `${yy! - 1}-${String(mm).padStart(2, '0')}`
+          const rTahunLalu = await ambilBulan(tahunLalu)
+          for (const r of rTahunLalu) {
+            const hari = String(r.tanggal).slice(8)
+            const exBaru = `${bulan}-${hari}`
+            if (sudahAda.has(`${r.kode}|${hari}`)) continue
+            for (const a of acaraDariExDate({ kode: String(r.kode), exDate: exBaru, dps: Number(r.jumlah), sumber: 'perkiraan' })) {
+              if (a.tanggal.slice(0, 7) === bulan) acara.push(a)
+            }
+          }
+        }
+        acara.sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.kode.localeCompare(b.kode))
+        res.setHeader?.('Cache-Control', 's-maxage=3600, stale-while-revalidate=86400')
+        return res.status(200).json({ bulan, acara, catatan: 'Cum, recording, dan pembayaran diperkirakan dari ex-date. Cek jadwal resmi BEI.' })
+      }
+
+      if (path === '/api/drip') {
+        const code = (url.searchParams.get('code') || '').trim().toUpperCase()
+        if (!/^[A-Z]{3,5}$/.test(code)) return res.status(400).json({ error: 'Kode tidak valid' })
+        const modal = Math.max(0, Number(url.searchParams.get('modal')) || 0)
+        const bulanan = Math.max(0, Number(url.searchParams.get('bulanan')) || 0)
+        const tahun = Math.min(30, Math.max(1, Math.round(Number(url.searchParams.get('tahun')) || 5)))
+        let harga: any[] = []
+        try {
+          harga = (await db.execute({ sql: 'SELECT bulan, close FROM harga_bulanan WHERE kode = ? ORDER BY bulan ASC', args: [code] })).rows as any[]
+        } catch {
+          return res.status(200).json({ error: 'Data harga bulanan belum tersedia. Jalankan workflow "Update Harga Bulanan" di GitHub Actions.' })
+        }
+        if (harga.length === 0) return res.status(200).json({ error: `Belum ada riwayat harga bulanan untuk ${code}.` })
+        let dividen: any[] = []
+        try {
+          dividen = (await db.execute({ sql: 'SELECT tanggal, jumlah FROM fund_dividen WHERE kode = ? ORDER BY tanggal ASC', args: [code] })).rows as any[]
+        } catch { dividen = [] }
+        const seri: BulanHarga[] = harga.map((r: any) => ({ bulan: String(r.bulan), close: Number(r.close) }))
+        const divEv: DivEvent[] = dividen.map((r: any) => ({ tanggal: String(r.tanggal), jumlah: Number(r.jumlah) }))
+        const baris = simulasiDrip({ harga: seri, dividen: divEv, modal, bulanan, tahun })
+        const ringkas = ringkasanDrip(baris, seri)
+        res.setHeader?.('Cache-Control', 's-maxage=3600, stale-while-revalidate=86400')
+        return res.status(200).json({ kode: code, ringkas, baris, catatan: 'Kotor: tanpa pajak dividen dan biaya transaksi. Bukan jaminan hasil.' })
+      }
+
       if (path === '/api/screener') {
         const stocks = await loadStocks()
         const byCode = new Map(stocks.map((x: any) => [x.code, x]))

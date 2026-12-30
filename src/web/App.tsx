@@ -8,6 +8,7 @@ import Discovery from './pages/Discovery'
 import Saham from './pages/Saham'
 import Tools from './pages/Tools'
 import Framework from './pages/Framework'
+import Kalkulator from './pages/Kalkulator'
 import SektorDetail from './pages/SektorDetail'
 import DetailSaham from './pages/DetailSaham'
 
@@ -29,7 +30,7 @@ export default function App() {
         <Route path="saham/public-expose" element={<Saham kind="public-expose" />} />
         <Route path="saham/sektoral/:sektor" element={<SektorDetail />} />
         <Route path="saham/:kode" element={<DetailSaham />} />
-        <Route path="tools/kalkulator-dividen" element={<Tools kind="drip" />} />
+        <Route path="tools/kalkulator-dividen" element={<Kalkulator />} />
         <Route path="tools/perencanaan" element={<Tools kind="plan" />} />
         <Route path="framework" element={<Framework />} />
         <Route path="*" element={<Navigate to="/" replace />} />
