@@ -166,11 +166,35 @@ export function evaluasiGerbang(p: {
   } else {
     gerbang.push(g('G7', 'Tata kelola', 'BELUM BISA DIUJI', '', 'Belum diisi: input manual'))
   }
-  if (ok(mg?.roic) && ok(mg?.wacc)) {
-    const lulus = mg!.roic! >= mg!.wacc! + 5
-    gerbang.push(g('Q1', 'ROIC >= WACC + 5', lulus ? 'LOLOS' : 'GAGAL', `ROIC ${fmt(mg!.roic!)}% vs WACC ${fmt(mg!.wacc!)}% + 5`, 'Rata-rata 5 th (input manual)'))
+  // Q1 (tahap 1): ROIC otomatis dari laporan. NOPAT = EBIT x (1 - 22%, perkiraan); modal investasi = ekuitas + utang - kas.
+  // Bank (Financial Services/Banks): Q1 = ROE >= 15% (pedoman V8.5). WACC tetap input manual (tahap 2 belum ada).
+  const TARIF_PAJAK_PERKIRAAN = 0.22
+  const roicTahun = w.map((r) => {
+    if (!ok(r.ebit) || !ok(r.ekuitas) || !ok(r.utang) || !ok(r.kas)) return NaN
+    const ic = r.ekuitas + r.utang - r.kas
+    return ic > 0 ? ((r.ebit * (1 - TARIF_PAJAK_PERKIRAAN)) / ic) * 100 : NaN
+  })
+  const roicOtomatis = roicTahun.every(Number.isFinite) && roicTahun.length >= 1
+    ? roicTahun.reduce((a, b) => a + b, 0) / roicTahun.length : null
+  const roeTahun = w.map((r) => (ok(r.laba_bersih) && ok(r.ekuitas) && r.ekuitas > 0 ? (r.laba_bersih / r.ekuitas) * 100 : NaN))
+  const roeOtomatis = roeTahun.every(Number.isFinite) && roeTahun.length >= 1
+    ? roeTahun.reduce((a, b) => a + b, 0) / roeTahun.length : null
+  if (bank) {
+    const nilai = ok(mg?.roic) ? mg!.roic! : roeOtomatis
+    const sumber = ok(mg?.roic) ? 'input manual' : 'otomatis, rata-rata'
+    if (!ok(nilai)) gerbang.push(g('Q1', 'ROE >= 15% (aturan bank)', 'BELUM BISA DIUJI', '', 'Butuh laba dan ekuitas tiap tahun'))
+    else gerbang.push(g('Q1', 'ROE >= 15% (aturan bank)', nilai >= 15 ? 'LOLOS' : 'GAGAL', `ROE ${fmt(nilai)}% (${sumber})`, 'Pedoman V8.5 untuk bank'))
   } else {
-    gerbang.push(g('Q1', 'ROIC >= WACC + 5', 'BELUM BISA DIUJI', '', 'Belum diisi: input manual'))
+    const roic = ok(mg?.roic) ? mg!.roic! : roicOtomatis
+    const sumber = ok(mg?.roic) ? 'input manual' : 'otomatis, pajak 22% perkiraan'
+    if (!ok(roic)) {
+      gerbang.push(g('Q1', 'ROIC >= WACC + 5', 'BELUM BISA DIUJI', '', 'Butuh EBIT, ekuitas, utang, dan kas tiap tahun'))
+    } else if (!ok(mg?.wacc)) {
+      gerbang.push(g('Q1', 'ROIC >= WACC + 5', 'BELUM BISA DIUJI', `ROIC ${fmt(roic)}% (${sumber})`, 'WACC belum diisi'))
+    } else {
+      const lulus = roic >= (mg!.wacc as number) + 5
+      gerbang.push(g('Q1', 'ROIC >= WACC + 5', lulus ? 'LOLOS' : 'GAGAL', `ROIC ${fmt(roic)}% (${sumber}) vs WACC ${fmt(mg!.wacc as number)}% + 5`, 'Rata-rata jendela'))
+    }
   }
 
   // Peran (ember) dari pedoman Bab 5: A bila payout 3 th >= 50%; B bila payout < 50%, ROE >= 15%, CAGR >= 8%

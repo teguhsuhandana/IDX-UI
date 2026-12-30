@@ -29,7 +29,7 @@ export default function FormManual({ kode, awal, onSimpan }: { kode: string; awa
   return (
     <form onSubmit={simpan} className="mt-6 space-y-3 rounded-xl border border-slate-800 p-4">
       <p className="text-sm font-semibold text-slate-200">Input manual: G7 dan Q1</p>
-      <p className="text-xs text-slate-500">G7 dari opini auditor, pihak berelasi, dan sanksi (laporan tahunan). Q1 dari ROIC dan WACC rata-rata 5 tahun. Kosongkan bila belum dicek.</p>
+      <p className="text-xs text-slate-500">G7 dari opini auditor, pihak berelasi, dan sanksi (laporan tahunan). Q1: ROIC dihitung otomatis dari laporan (pajak 22% perkiraan). Isi ROIC hanya untuk menimpa. Bank memakai ROE. WACC diisi manual.</p>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
         <label className="text-xs text-slate-400">G7 tata kelola
           <select className={`${inputCls} mt-1`} value={g7} onChange={(e) => setG7(e.target.value)}>
@@ -43,10 +43,10 @@ export default function FormManual({ kode, awal, onSimpan }: { kode: string; awa
           <input className={`${inputCls} mt-1`} value={catatan} onChange={(e) => setCatatan(e.target.value)} placeholder="mis. opini WTP, tanpa pihak berelasi material" />
         </label>
         <div />
-        <label className="text-xs text-slate-400">ROIC rata-rata 5 th (%)
+        <label className="text-xs text-slate-400">ROIC override (%) kosong = otomatis
           <input className={`${inputCls} mt-1`} type="number" step="0.01" value={roic} onChange={(e) => setRoic(e.target.value)} />
         </label>
-        <label className="text-xs text-slate-400">WACC (%)
+        <label className="text-xs text-slate-400">WACC (%) wajib untuk Q1 non-bank
           <input className={`${inputCls} mt-1`} type="number" step="0.01" value={wacc} onChange={(e) => setWacc(e.target.value)} />
         </label>
       </div>
