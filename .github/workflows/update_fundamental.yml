@@ -1,0 +1,21 @@
+name: Update Fundamental Tahunan
+
+on:
+  schedule:
+    - cron: '0 3 * * 6'   # Sabtu 03:00 UTC (10:00 WIB)
+  workflow_dispatch:
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install yfinance libsql-client
+      - env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: python update_fundamental.py

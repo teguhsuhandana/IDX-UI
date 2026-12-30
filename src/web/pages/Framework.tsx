@@ -2,12 +2,14 @@ import { useState } from 'react'
 import * as S from '../lib/sqp'
 import { Card, Stat, Field } from '../components/ui'
 import { rp, pct } from '../lib/format'
+import CekSaham from './CekSaham'
 
-type Tab = 'ringkasan' | 'valuasi' | 'rencana' | 'uji'
+type Tab = 'ringkasan' | 'valuasi' | 'rencana' | 'cek' | 'uji'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'ringkasan', label: 'Ringkasan' },
   { id: 'valuasi', label: 'Valuasi & IRR' },
   { id: 'rencana', label: 'Rencana Pensiun' },
+  { id: 'cek', label: 'Cek Gerbang' },
   { id: 'uji', label: 'Uji Kebenaran' }
 ]
 
@@ -43,6 +45,7 @@ export default function Framework() {
       {tab === 'ringkasan' && <Ringkasan />}
       {tab === 'valuasi' && <Valuasi />}
       {tab === 'rencana' && <Rencana />}
+      {tab === 'cek' && <CekSaham />}
       {tab === 'uji' && <Uji />}
     </div>
   )

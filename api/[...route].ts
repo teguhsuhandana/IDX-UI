@@ -87,6 +87,30 @@ export default async function handler(req: any, res: any) {
       if (path === '/api/candidates') {
         return res.status(200).json({ data: await loadStocks() })
       }
+      if (path === '/api/fundamental') {
+        const code = (url.searchParams.get('code') || '').trim().toUpperCase()
+        if (!/^[A-Z]{3,5}$/.test(code)) return res.status(400).json({ error: 'Kode tidak valid' })
+        let tahunan: any[] = []
+        let dividen: any[] = []
+        try {
+          tahunan = (await db.execute({ sql: 'SELECT * FROM fund_tahunan WHERE kode = ? ORDER BY tahun ASC', args: [code] })).rows as any[]
+        } catch { tahunan = [] }
+        try {
+          dividen = (await db.execute({ sql: 'SELECT tanggal, jumlah FROM fund_dividen WHERE kode = ? ORDER BY tanggal ASC', args: [code] })).rows as any[]
+        } catch { dividen = [] }
+        const num = (v: any) => (v === null || v === undefined ? null : Number(v))
+        res.setHeader?.('Cache-Control', 's-maxage=3600, stale-while-revalidate=86400')
+        return res.status(200).json({
+          sumber: 'yfinance (sekunder, UNVERIFIED)',
+          tahunan: tahunan.map((r: any) => ({
+            tahun: Number(r.tahun), pendapatan: num(r.pendapatan), laba_bersih: num(r.laba_bersih),
+            ebit: num(r.ebit), dna: num(r.dna), ebitda: num(r.ebitda), cfo: num(r.cfo), capex: num(r.capex),
+            ekuitas: num(r.ekuitas), utang: num(r.utang), kas: num(r.kas), saham: num(r.saham)
+          })),
+          dividen: dividen.map((r: any) => ({ tanggal: String(r.tanggal), jumlah: Number(r.jumlah) }))
+        })
+      }
+
       if (path === '/api/dashboard') {
         const stocks = await loadStocks()
         const stockByCode = new Map(stocks.map((s) => [s.code, s]))

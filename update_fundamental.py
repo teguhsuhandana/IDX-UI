@@ -1,0 +1,131 @@
+"""
+Ambil data laporan tahunan dan riwayat dividen dari Yahoo Finance (sumber sekunder, UNVERIFIED).
+Nilai yang tidak ditemukan disimpan sebagai NULL. Tidak ada angka yang diisi dari perkiraan (P5).
+Jalankan lewat GitHub Actions (update_fundamental.yml).
+"""
+import os
+import csv
+import time
+import datetime
+import yfinance as yf
+import libsql_client
+
+TURSO_URL = os.environ["TURSO_DATABASE_URL"].replace("libsql://", "https://")
+TURSO_TOKEN = os.environ["TURSO_AUTH_TOKEN"]
+client = libsql_client.create_client_sync(url=TURSO_URL, auth_token=TURSO_TOKEN)
+
+SEED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "seed", "emiten_idx.csv")
+
+# Kandidat nama baris di Yahoo (nama berbeda antar emiten/versi). Pilih yang pertama ditemukan.
+BARIS = {
+    "pendapatan": ["Total Revenue", "Operating Revenue"],
+    "laba_bersih": ["Net Income Common Stockholders", "Net Income"],
+    "ebit": ["EBIT", "Operating Income"],
+    "dna": ["Reconciled Depreciation", "Depreciation And Amortization In Income Statement"],
+    "ebitda": ["EBITDA", "Normalized EBITDA"],
+    "cfo": ["Operating Cash Flow", "Cash Flow From Continuing Operating Activities"],
+    "capex": ["Capital Expenditure"],
+    "ekuitas": ["Stockholders Equity", "Common Stock Equity"],
+    "utang": ["Total Debt"],
+    "kas": ["Cash And Cash Equivalents", "Cash Cash Equivalents And Short Term Investments"],
+    "saham": ["Ordinary Shares Number", "Share Issued"],
+}
+
+client.execute("""
+CREATE TABLE IF NOT EXISTS fund_tahunan (
+  kode TEXT NOT NULL, tahun INTEGER NOT NULL,
+  pendapatan REAL, laba_bersih REAL, ebit REAL, dna REAL, ebitda REAL,
+  cfo REAL, capex REAL, ekuitas REAL, utang REAL, kas REAL, saham REAL,
+  sumber TEXT, diambil TEXT,
+  PRIMARY KEY (kode, tahun)
+)""")
+client.execute("""
+CREATE TABLE IF NOT EXISTS fund_dividen (
+  kode TEXT NOT NULL, tanggal TEXT NOT NULL, jumlah REAL,
+  sumber TEXT, diambil TEXT,
+  PRIMARY KEY (kode, tanggal)
+)""")
+
+
+def ambil(df, kandidat, kolom):
+    """Nilai baris pertama yang ditemukan pada kolom tahun kolom. None bila tidak ada."""
+    if df is None or df.empty:
+        return None
+    for nama in kandidat:
+        if nama in df.index:
+            v = df.loc[nama, kolom]
+            try:
+                f = float(v)
+                return None if f != f else f  # buang NaN
+            except (TypeError, ValueError):
+                return None
+    return None
+
+
+def proses(kode):
+    tk = yf.Ticker(f"{kode}.JK")
+    inc, bal, cf = tk.financials, tk.balance_sheet, tk.cashflow
+    diambil = datetime.datetime.utcnow().isoformat(timespec="seconds")
+    if inc is None or inc.empty:
+        raise ValueError("laporan laba rugi kosong")
+
+    tahun_ditulis = 0
+    for kol in inc.columns:
+        tahun = int(getattr(kol, "year", str(kol)[:4]))
+        nilai = {
+            "pendapatan": ambil(inc, BARIS["pendapatan"], kol),
+            "laba_bersih": ambil(inc, BARIS["laba_bersih"], kol),
+            "ebit": ambil(inc, BARIS["ebit"], kol),
+            "dna": ambil(inc, BARIS["dna"], kol),
+            "ebitda": ambil(inc, BARIS["ebitda"], kol),
+            "cfo": ambil(cf, BARIS["cfo"], kol),
+            "capex": ambil(cf, BARIS["capex"], kol),
+            "ekuitas": ambil(bal, BARIS["ekuitas"], kol),
+            "utang": ambil(bal, BARIS["utang"], kol),
+            "kas": ambil(bal, BARIS["kas"], kol),
+            "saham": ambil(bal, BARIS["saham"], kol),
+        }
+        client.execute(
+            "INSERT INTO fund_tahunan (kode, tahun, pendapatan, laba_bersih, ebit, dna, ebitda, cfo, capex, ekuitas, utang, kas, saham, sumber, diambil) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'yfinance', ?) "
+            "ON CONFLICT(kode, tahun) DO UPDATE SET pendapatan=excluded.pendapatan, laba_bersih=excluded.laba_bersih, "
+            "ebit=excluded.ebit, dna=excluded.dna, ebitda=excluded.ebitda, cfo=excluded.cfo, capex=excluded.capex, "
+            "ekuitas=excluded.ekuitas, utang=excluded.utang, kas=excluded.kas, saham=excluded.saham, diambil=excluded.diambil",
+            [kode, tahun, nilai["pendapatan"], nilai["laba_bersih"], nilai["ebit"], nilai["dna"], nilai["ebitda"],
+             nilai["cfo"], nilai["capex"], nilai["ekuitas"], nilai["utang"], nilai["kas"], nilai["saham"], diambil],
+        )
+        tahun_ditulis += 1
+
+    try:
+        dv = tk.dividends
+        if dv is not None and not dv.empty:
+            for tgl, jml in dv.items():
+                client.execute(
+                    "INSERT INTO fund_dividen (kode, tanggal, jumlah, sumber, diambil) VALUES (?, ?, ?, 'yfinance', ?) "
+                    "ON CONFLICT(kode, tanggal) DO UPDATE SET jumlah=excluded.jumlah, diambil=excluded.diambil",
+                    [kode, tgl.strftime("%Y-%m-%d"), float(jml), diambil],
+                )
+    except Exception as e:
+        print(f"[WARN] {kode} dividen: {e}")
+    return tahun_ditulis
+
+
+def main():
+    with open(SEED, newline="", encoding="utf-8") as f:
+        kodes = [r["code"] for r in csv.DictReader(f)]
+    ok = skip = 0
+    for kode in kodes:
+        try:
+            n = proses(kode)
+            ok += 1
+            print(f"[OK] {kode} | tahun {n}")
+        except Exception as e:
+            skip += 1
+            print(f"[SKIP] {kode}: {str(e)[:120]}")
+        time.sleep(1.0)  # jeda agar tidak membebani sumber
+    print(f"Selesai. OK={ok} SKIP={skip}")
+    client.close()
+
+
+if __name__ == "__main__":
+    main()

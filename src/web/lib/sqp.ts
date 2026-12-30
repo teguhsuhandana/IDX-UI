@@ -128,3 +128,74 @@ export function yieldOnCost(yieldAwalPct: number, gDpsPct: number, t: number): n
 export function stresDividen(dividenBersih: number, penurunanPct: number): number {
   return dividenBersih * (1 - penurunanPct / 100)
 }
+
+// ---------- Keputusan 1-3 (disetujui pengguna, 30 Des 2026) ----------
+
+/** Keputusan 3: utang tinggi = utang bersih / EBITDA > 2,5x (selaras G6). */
+export function utangTinggi(netDebtPerEbitda: number | null): boolean | null {
+  if (netDebtPerEbitda == null || !Number.isFinite(netDebtPerEbitda)) return null
+  return netDebtPerEbitda > 2.5
+}
+
+/** Keputusan 2: G3 memakai PER 10x (lebih ketat). Lolos bila PER normal <= 10x, atau MOS >= 20%. */
+export function gerbangG3(p: { perNormal: number | null; mosPct: number | null }): 'LOLOS' | 'GAGAL' | 'BELUM BISA DIUJI' {
+  if (p.perNormal == null && p.mosPct == null) return 'BELUM BISA DIUJI'
+  if ((p.perNormal != null && p.perNormal <= 10) || (p.mosPct != null && p.mosPct >= 20)) return 'LOLOS'
+  return 'GAGAL'
+}
+
+/** Koreksi 4: DDM dengan D1 = DPS berkelanjutan x (1+g). FV = D1 / (Ke - g). NaN bila Ke <= g. */
+export function nilaiWajarDdm(p: { dpsBerkelanjutan: number; kePct: number; gPct: number }): number {
+  const ke = p.kePct / 100, g = p.gPct / 100
+  if (ke <= g) return NaN
+  return (p.dpsBerkelanjutan * (1 + g)) / (ke - g)
+}
+
+export type Ember = 'A' | 'B' | 'C'
+export type Keputusan = { calon: string; pemilik: string; alasan: string[] }
+
+/**
+ * Keputusan 1: matriks Tahap 7 yang sudah diperbaiki.
+ * Urutan: skor < 40 -> AVOID; gerbang tidak lolos -> WATCHLIST; MOS di bawah minimum keyakinan -> WATCHLIST;
+ * MOS 20-minimum tidak cukup untuk beli -> WATCHLIST; lalu skor dan MOS menentukan BUY/STRONG BUY.
+ * IRR per ember harus terpenuhi untuk beli.
+ */
+export function keputusan(p: {
+  ember: Ember | null; skor: number; mosPct: number; confidence: 'High' | 'Medium' | 'Low'
+  gerbang: ('LOLOS' | 'GAGAL' | 'BELUM BISA DIUJI')[]; jendelaPenuh: boolean
+  kePct: number; irrBasePct: number | null; irrBearPct: number | null; sbnPct: number; zonaTercapai: boolean
+}): Keputusan {
+  const alasan: string[] = []
+  if (p.skor < 40) return { calon: 'AVOID', pemilik: 'Jual hanya bila pemicu jual V8.4 terpenuhi', alasan: [`Skor ${p.skor} di bawah 40`] }
+  if (p.gerbang.some((g) => g !== 'LOLOS')) {
+    alasan.push('Ada gerbang GAGAL atau BELUM BISA DIUJI')
+    return { calon: 'WATCHLIST', pemilik: 'HOLD; lengkapi data dan gerbang', alasan }
+  }
+  if (!p.jendelaPenuh) {
+    alasan.push('Jendela data kurang dari 5 tahun (pedoman: jendela 5 th untuk G1, G5). Beli diblokir.')
+    return { calon: 'WATCHLIST', pemilik: 'HOLD', alasan }
+  }
+  const minM = mosMinimum(p.confidence)
+  if (p.mosPct < minM) {
+    alasan.push(`MOS ${p.mosPct.toFixed(1)}% di bawah minimum ${minM}% (keyakinan ${p.confidence})`)
+    return { calon: 'WATCHLIST', pemilik: 'HOLD', alasan }
+  }
+  let irrOk = false
+  if (p.ember === 'A') irrOk = p.irrBasePct != null && p.irrBasePct >= p.kePct
+  if (p.ember === 'B') irrOk = p.irrBasePct != null && p.irrBearPct != null && p.irrBasePct >= p.kePct + 3 && p.irrBearPct >= p.sbnPct
+  if (p.ember === 'C') irrOk = p.mosPct >= 35
+  if (!irrOk) {
+    alasan.push(`Syarat IRR ember ${p.ember ?? 'belum ditentukan'} belum terpenuhi`)
+    return { calon: 'WATCHLIST', pemilik: 'HOLD', alasan }
+  }
+  if (p.skor > 80 && p.mosPct > 30) {
+    if (!p.zonaTercapai) { alasan.push('Harga di atas zona beli (FV base x 0,8)'); return { calon: 'WATCHLIST', pemilik: 'HOLD', alasan } }
+    return { calon: 'STRONG BUY', pemilik: 'ACCUMULATE bila harga di zona beli', alasan: [`Skor ${p.skor}, MOS ${p.mosPct.toFixed(1)}%`] }
+  }
+  if (p.skor > 60 && p.mosPct >= 20) {
+    if (!p.zonaTercapai) { alasan.push('Harga di atas zona beli'); return { calon: 'WATCHLIST', pemilik: 'HOLD', alasan } }
+    return { calon: 'BUY', pemilik: 'ACCUMULATE bila harga di zona beli', alasan: [`Skor ${p.skor}, MOS ${p.mosPct.toFixed(1)}%`] }
+  }
+  alasan.push(p.skor > 60 ? `MOS ${p.mosPct.toFixed(1)}% di bawah 20%: belum di zona beli` : `Skor ${p.skor} di kisaran 40-60`)
+  return { calon: 'WATCHLIST', pemilik: 'HOLD', alasan }
+}
