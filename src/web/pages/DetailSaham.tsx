@@ -57,7 +57,7 @@ export default function DetailSaham() {
         <Stat label="PER" value={num(s.per, 1) + 'x'} sub={s.per > 0 && s.per <= 100 ? '' : 'Di luar batas wajar'} />
         <Stat label="PBV" value={num(s.pbv, 2) + 'x'} />
         <Stat label="ROE" value={pct(s.roe, 1)} />
-        <Stat label="DER" value={num(s.der, 1)} />
+        <Stat label="DER" value={num(s.der / 100, 2) + "x"} sub="Utang / ekuitas" />
         <Stat label="Yield" value={pct(s.divYield)} sub={`DPS ${rp(s.dps)}`} tone="gold" />
         <Stat label="Bulan bayar" value={s.divMonths.length ? s.divMonths.join(', ') : '—'} sub="Dari data 12 bulan" />
         <Stat label="Nilai wajar (formula lama)" value={rp(s.fairValue)} sub="Graham + yield; lihat catatan" />

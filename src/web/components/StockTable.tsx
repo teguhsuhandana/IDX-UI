@@ -41,7 +41,7 @@ export default function StockTable({ rows, watch, onToggle }: {
               <td className="text-right">{s.perOk ? num(s.per, 1) : <span className="text-slate-600" title="PER tidak valid (laba negatif atau di luar batas)">—</span>}</td>
               <td className="text-right">{s.pbvOk ? num(s.pbv, 2) : <span className="text-slate-600" title="PBV di luar batas wajar">—</span>}</td>
               <td className="text-right">{s.roeOk ? pct(s.roe, 1) : <span className="text-slate-600" title="ROE di luar batas wajar">—</span>}</td>
-              <td className="text-right">{num(s.der, 1)}</td>
+              <td className="text-right">{num(s.der / 100, 2)}x</td>
               <td className="text-right">{s.fvOk ? rp(s.fairValue) : <span className="text-slate-600" title="Nilai wajar lama tidak valid">—</span>}</td>
               <td className={`text-right ${s.fvOk ? (s.mosPct > 0 ? 'text-emerald-400' : 'text-rose-400') : 'text-slate-600'}`}>{s.fvOk ? pct(s.mosPct, 1) : '—'}</td>
             </tr>
