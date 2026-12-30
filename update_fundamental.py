@@ -48,8 +48,9 @@ CREATE TABLE IF NOT EXISTS fund_dividen (
 
 
 def ambil(df, kandidat, kolom):
-    """Nilai baris pertama yang ditemukan pada kolom tahun kolom. None bila tidak ada."""
-    if df is None or df.empty:
+    """Nilai baris pertama yang ditemukan pada kolom tahun kolom. None bila tidak ada.
+    Kolom tahun yang tidak ada di laporan ini (neraca/arus kas bisa beda tahun) dikosongkan, bukan membatalkan emiten."""
+    if df is None or df.empty or kolom not in df.columns:
         return None
     for nama in kandidat:
         if nama in df.index:
