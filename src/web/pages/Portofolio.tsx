@@ -1,0 +1,112 @@
+import { useState, type FormEvent } from 'react'
+import { useDashboard } from '../lib/useDashboard'
+import { adminWrite } from '../lib/api'
+import { rp, pct, todayIso } from '../lib/format'
+import { sum } from '../lib/calc'
+import { Card, Stat, Loading, ErrorBox, inputCls, btnPrimary } from '../components/ui'
+
+export default function Portofolio() {
+  const { data, loading, error, reload } = useDashboard()
+  const [form, setForm] = useState({ stock_code: '', lots: '', avg_price: '', buy_date: todayIso(), portfolio_name: 'PENSIUN' })
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+
+  if (loading) return <Loading />
+  if (error || !data) return <ErrorBox msg={error} />
+
+  const { holdings } = data
+  const mv = sum(holdings.map((h) => h.marketValue))
+  const cost = sum(holdings.map((h) => h.costBasis))
+  const est = sum(holdings.map((h) => h.estDivYear))
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true); setMsg(null)
+    try {
+      await adminWrite('POST', '/api/portfolio', {
+        ...form, lots: Number(form.lots), avg_price: Number(form.avg_price)
+      })
+      setForm({ ...form, stock_code: '', lots: '', avg_price: '' })
+      reload()
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Gagal menyimpan')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function remove(id: string, code: string) {
+    if (!window.confirm(`Hapus ${code} dari portofolio?`)) return
+    try {
+      await adminWrite('DELETE', `/api/portfolio?id=${encodeURIComponent(id)}`)
+      reload()
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Gagal menghapus')
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-white">Portofolio</h1>
+        <p className="text-sm text-slate-400">Kelola lot dan harga beli rata-rata. Mengubah data butuh kunci admin.</p>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <Stat label="Nilai portofolio" value={rp(mv)} sub={`Modal ${rp(cost)}`} />
+        <Stat label="Estimasi dividen / tahun" value={rp(est)} tone="gold" />
+        <Stat label="Jumlah posisi" value={String(holdings.length)} />
+      </div>
+
+      <Card title="Daftar saham" sub="Estimasi dividen dari data 12 bulan terakhir.">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="text-xs uppercase text-slate-400">
+              <tr className="border-b border-slate-800">
+                <th className="py-2">Kode</th><th className="text-right">Lot</th><th className="text-right">Harga beli</th>
+                <th className="text-right">Harga kini</th><th className="text-right">Nilai</th><th className="text-right">Gain/Loss</th>
+                <th className="text-right">Dividen/thn</th><th className="text-right">YoC</th><th>Bulan bayar</th><th />
+              </tr>
+            </thead>
+            <tbody>
+              {holdings.map((h) => (
+                <tr key={h.id} className="border-b border-slate-800/60">
+                  <td className="py-2"><b className="text-amber-400">{h.code}</b> <span className="text-xs text-slate-500">{h.name}</span></td>
+                  <td className="text-right">{h.lots}</td>
+                  <td className="text-right">{rp(h.avgPrice)}</td>
+                  <td className="text-right">{rp(h.close)}</td>
+                  <td className="text-right">{rp(h.marketValue)}</td>
+                  <td className={`text-right ${h.pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>{pct(h.pnlPct)}</td>
+                  <td className="text-right">{rp(h.estDivYear)}</td>
+                  <td className="text-right">{pct(h.yoc)}</td>
+                  <td className="text-xs text-slate-400">{h.divMonths.length ? h.divMonths.join(', ') : '—'}</td>
+                  <td className="text-right">
+                    <button onClick={() => remove(h.id, h.code)} className="text-xs text-rose-400 hover:underline">Hapus</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {holdings.length === 0 && <p className="py-6 text-center text-sm text-slate-500">Belum ada saham di portofolio.</p>}
+        </div>
+      </Card>
+
+      <Card title="Tambah transaksi" sub="Isi lalu tekan Simpan. Kode saham contoh: BMRI, BBRI, ADRO.">
+        <form onSubmit={submit} className="grid grid-cols-1 gap-3 md:grid-cols-6">
+          <input className={inputCls} placeholder="Kode (BMRI)" value={form.stock_code}
+            onChange={(e) => setForm({ ...form, stock_code: e.target.value.toUpperCase() })} required />
+          <input className={inputCls} type="number" min="1" placeholder="Jumlah lot" value={form.lots}
+            onChange={(e) => setForm({ ...form, lots: e.target.value })} required />
+          <input className={inputCls} type="number" min="1" placeholder="Harga beli / lembar" value={form.avg_price}
+            onChange={(e) => setForm({ ...form, avg_price: e.target.value })} required />
+          <input className={inputCls} type="date" value={form.buy_date}
+            onChange={(e) => setForm({ ...form, buy_date: e.target.value })} />
+          <input className={inputCls} placeholder="Nama portofolio" value={form.portfolio_name}
+            onChange={(e) => setForm({ ...form, portfolio_name: e.target.value })} />
+          <button className={btnPrimary} disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</button>
+        </form>
+        {msg && <p className="mt-3 text-sm text-rose-400">{msg}</p>}
+      </Card>
+    </div>
+  )
+}
