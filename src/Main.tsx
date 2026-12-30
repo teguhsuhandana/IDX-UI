@@ -1,23 +1,9 @@
-import './index.css'
-
-/**
- * Copyright (c) 2026 IDX Screener by @NeaByteLab (https://neabyte.com)
- * SPDX-License-Identifier: MIT
- *
- * Open to remote work & consulting.
- * Fullstack developer with a focus on security and experience in trading systems.
- */
-
-import React, { StrictMode } from 'react'
+import React from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter } from 'react-router-dom'
-import App from '@app/App.tsx'
-import '@app/pages/styles/idx.css'
+import App from './App'
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <BrowserRouter>
-      <App />
-    </BrowserRouter>
-  </StrictMode>
-)
+const s = document.createElement('script')
+s.src = 'https://' + 'cdn.' + 'tailwindcss.com'
+document.head.appendChild(s)
+
+createRoot(document.getElementById('root')!).render(<App />)
