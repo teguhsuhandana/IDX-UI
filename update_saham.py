@@ -53,12 +53,26 @@ CREATE TABLE IF NOT EXISTS wealth_items (
 )
 """)
 
-TICKERS = [
-    "BBCA", "BBRI", "BMRI", "BBNI", "TLKM", "ASII", "ADRO", "AKRA",
-    "ARNA", "SIDO", "MPMX", "TSPC", "SSMS", "BJTM", "ICBP", "INDF",
-    "UNTR", "PTBA", "ITMG", "PGAS", "AMRT", "KLBF", "CPIN", "BRIS",
-    "AUTO", "POWR", "JPFA", "AALI", "ABMM", "ACES"
-]
+# Daftar emiten dari daftar resmi IDX (seed/emiten_idx.csv), bukan daftar tetap di kode
+import csv as _csv
+_SEED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "seed", "emiten_idx.csv")
+with open(_SEED, newline="", encoding="utf-8") as _f:
+    EMITEN = list(_csv.DictReader(_f))
+TICKERS = [e["code"] for e in EMITEN]
+
+# Simpan daftar emiten ke Turso (universe lengkap, walau data harga belum tersedia)
+client.execute("""
+CREATE TABLE IF NOT EXISTS emiten (
+  code TEXT PRIMARY KEY, name TEXT, listing_date TEXT, shares INTEGER, board TEXT
+)
+""")
+for e in EMITEN:
+    client.execute(
+        "INSERT INTO emiten (code, name, listing_date, shares, board) VALUES (?, ?, ?, ?, ?) "
+        "ON CONFLICT(code) DO UPDATE SET name=excluded.name, listing_date=excluded.listing_date, "
+        "shares=excluded.shares, board=excluded.board",
+        [e["code"], e["name"], e["listing_date"], int(e["shares"] or 0), e["board"]]
+    )
 
 def update_all():
     today_ts = int(datetime.datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
