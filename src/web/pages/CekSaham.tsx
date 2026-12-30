@@ -60,7 +60,7 @@ export default function CekSaham() {
       {hasil && fund && (
         <>
           <Card title={`${aktif}: ember ${hasil.ember === 'BELUM' ? 'belum bisa ditentukan' : hasil.ember}`}
-            sub={`Jendela data ${hasil.jendela} tahun${hasil.jendelaPenuh ? '' : ' (kurang dari 5: beli diblokir)'}`}>
+            sub={`Jendela data ${hasil.jendela} tahun${hasil.jendelaPenuh ? '' : ' (di bawah jendela penuh: beli diblokir)'}`}>
             {fund.tahunan.length === 0 ? (
               <p className="text-sm text-slate-400">Belum ada data laporan untuk {aktif}. Jalankan workflow "Update Fundamental Tahunan" di GitHub Actions.</p>
             ) : (

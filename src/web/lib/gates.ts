@@ -12,7 +12,9 @@ export interface Dividen { tanggal: string; jumlah: number }
 export interface Gerbang { id: string; nama: string; status: Status; nilai: string; catatan: string }
 export interface Hasil { jendela: number; ember: 'A' | 'B' | 'C' | 'BELUM'; gerbang: Gerbang[]; jendelaPenuh: boolean }
 
-const JENDELA = 5
+// Jendela data. Pedoman V8.5 menulis 5 tahun. Diturunkan ke 4 tahun atas keputusan pengguna (30 Des 2026),
+// karena Yahoo Finance umumnya hanya memberi 4-5 tahun. Ini penyimpangan dari pedoman dan harus dicatat di audit.
+export const JENDELA = 4
 const ok = (x: number | null | undefined): x is number => typeof x === 'number' && Number.isFinite(x)
 const urut = (rows: Tahunan[]) => [...rows].sort((a, b) => a.tahun - b.tahun)
 const median = (xs: number[]) => {
@@ -48,9 +50,9 @@ export function evaluasiGerbang(p: { tahunan: Tahunan[]; dividen: Dividen[]; har
   })
 
   // G5 tidak rugi 5 th
-  if (!jendelaPenuh) gerbang.push(tamb('G5', 'Tidak rugi 5 tahun', 'BELUM BISA DIUJI', `${jendela} th`, `Jendela ${jendela} th, butuh ${JENDELA}`))
-  else if (w.some((r) => !ok(r.laba_bersih))) gerbang.push(tamb('G5', 'Tidak rugi 5 tahun', 'BELUM BISA DIUJI', '', 'Laba bersih ada yang kosong'))
-  else gerbang.push(tamb('G5', 'Tidak rugi 5 tahun', w.every((r) => (r.laba_bersih as number) > 0) ? 'LOLOS' : 'GAGAL', '', ''))
+  if (!jendelaPenuh) gerbang.push(tamb('G5', `Tidak rugi ${JENDELA} tahun`, 'BELUM BISA DIUJI', `${jendela} th`, `Jendela ${jendela} th, butuh ${JENDELA}`))
+  else if (w.some((r) => !ok(r.laba_bersih))) gerbang.push(tamb('G5', `Tidak rugi ${JENDELA} tahun`, 'BELUM BISA DIUJI', '', 'Laba bersih ada yang kosong'))
+  else gerbang.push(tamb('G5', `Tidak rugi ${JENDELA} tahun`, w.every((r) => (r.laba_bersih as number) > 0) ? 'LOLOS' : 'GAGAL', '', ''))
 
   // G1 yield konservatif = laba terendah x payout terendah / saham, dibanding maks(SBN-1,5; 5,5)
   const ambangG1 = Math.max(p.sbnPct - 1.5, 5.5)
@@ -71,8 +73,8 @@ export function evaluasiGerbang(p: { tahunan: Tahunan[]; dividen: Dividen[]; har
   } else {
     const dLast = (dps.get(lastRow!.tahun) ?? 0) * (lastRow!.saham as number)
     const cover = (lastRow!.cfo as number) / dLast
-    const lulus = bayar >= 4 && cover >= 1
-    gerbang.push(tamb('G4', 'Dividen rutin & tertutup kas', lulus ? 'LOLOS' : 'GAGAL', `dibayar ${bayar}/5 th; CFO/dividen ${fmt(cover)}x`, 'Dividen menurut tahun ex-date (perkiraan)'))
+    const lulus = bayar >= Math.ceil(JENDELA * 0.8) && cover >= 1
+    gerbang.push(tamb('G4', 'Dividen rutin & tertutup kas', lulus ? 'LOLOS' : 'GAGAL', `dibayar ${bayar}/${JENDELA} th; CFO/dividen ${fmt(cover)}x`, 'Dividen menurut tahun ex-date (perkiraan)'))
   }
 
   // G6 leverage: utang bersih / EBITDA <= 2,5x
@@ -89,7 +91,7 @@ export function evaluasiGerbang(p: { tahunan: Tahunan[]; dividen: Dividen[]; har
   const labaRata = jendelaPenuh && w.every((r) => ok(r.laba_bersih)) ? w.reduce((a, r) => a + (r.laba_bersih as number), 0) / jendela : null
   const saham = lastRow?.saham
   if (labaRata == null || !ok(saham) || labaRata <= 0 || !ok(p.harga)) {
-    gerbang.push(tamb('G3', 'Valuasi siklus (PER <= 10x)', 'BELUM BISA DIUJI', '', 'Butuh laba 5 th, saham, harga'))
+    gerbang.push(tamb('G3', 'Valuasi siklus (PER <= 10x)', 'BELUM BISA DIUJI', '', `Butuh laba ${JENDELA} th, saham, harga`))
   } else {
     const per = (p.harga as number) / (labaRata / saham)
     gerbang.push(tamb('G3', 'Valuasi siklus (PER <= 10x)', per <= 10 ? 'LOLOS' : 'GAGAL', `PER normal ${fmt(per, 1)}x`, 'Ambang 10x (keputusan 2)'))
@@ -98,7 +100,7 @@ export function evaluasiGerbang(p: { tahunan: Tahunan[]; dividen: Dividen[]; har
   // Q2 pertumbuhan laba CAGR >= 8% dan tidak ada penurunan > 20%
   let cagrVal = NaN
   if (!jendelaPenuh || !w.every((r) => ok(r.laba_bersih) && r.laba_bersih > 0)) {
-    gerbang.push(tamb('Q2', 'Pertumbuhan laba CAGR >= 8%', 'BELUM BISA DIUJI', '', 'Butuh laba positif 5 th'))
+    gerbang.push(tamb('Q2', 'Pertumbuhan laba CAGR >= 8%', 'BELUM BISA DIUJI', '', `Butuh laba positif ${JENDELA} th`))
   } else {
     const a = w[0]!.laba_bersih as number, b = w[w.length - 1]!.laba_bersih as number
     const cagr = (Math.pow(b / a, 1 / (jendela - 1)) - 1) * 100
@@ -109,12 +111,12 @@ export function evaluasiGerbang(p: { tahunan: Tahunan[]; dividen: Dividen[]; har
 
   // Q3 kualitas kas: median CFO/laba >= 0,8 dan FCF positif >= 4 dari 5 tahun
   if (!jendelaPenuh || !w.every((r) => ok(r.cfo) && ok(r.laba_bersih) && ok(r.capex))) {
-    gerbang.push(tamb('Q3', 'Kualitas kas', 'BELUM BISA DIUJI', '', 'Butuh CFO, laba, dan capex 5 th'))
+    gerbang.push(tamb('Q3', 'Kualitas kas', 'BELUM BISA DIUJI', '', `Butuh CFO, laba, dan capex ${JENDELA} th`))
   } else {
     const rasio = w.filter((r) => (r.laba_bersih as number) > 0).map((r) => (r.cfo as number) / (r.laba_bersih as number))
     const med = median(rasio)
     const fcfPos = w.filter((r) => (r.cfo as number) - Math.abs(r.capex as number) > 0).length
-    gerbang.push(tamb('Q3', 'Kualitas kas', med >= 0.8 && fcfPos >= 4 ? 'LOLOS' : 'GAGAL', `median CFO/laba ${fmt(med)}x; FCF positif ${fcfPos}/5`, ''))
+    gerbang.push(tamb('Q3', 'Kualitas kas', med >= 0.8 && fcfPos >= Math.ceil(JENDELA * 0.8) ? 'LOLOS' : 'GAGAL', `median CFO/laba ${fmt(med)}x; FCF positif ${fcfPos}/${JENDELA}`, ''))
   }
 
   // Q4 neraca: utang bersih / EBITDA <= 2,0x

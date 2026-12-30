@@ -172,7 +172,7 @@ export function keputusan(p: {
     return { calon: 'WATCHLIST', pemilik: 'HOLD; lengkapi data dan gerbang', alasan }
   }
   if (!p.jendelaPenuh) {
-    alasan.push('Jendela data kurang dari 5 tahun (pedoman: jendela 5 th untuk G1, G5). Beli diblokir.')
+    alasan.push('Jendela data belum penuh (lihat JENDELA di gates.ts). Beli diblokir.')
     return { calon: 'WATCHLIST', pemilik: 'HOLD', alasan }
   }
   const minM = mosMinimum(p.confidence)

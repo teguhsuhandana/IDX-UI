@@ -77,7 +77,7 @@ export default function DetailSaham() {
           <>
             <p className="mb-3 text-sm text-slate-300">
               Ember: <b className="text-amber-400">{hasilGerbang.ember === 'BELUM' ? 'belum bisa ditentukan' : hasilGerbang.ember}</b>
-              {' • '}Jendela {hasilGerbang.jendela} tahun{hasilGerbang.jendelaPenuh ? '' : ' (kurang dari 5: beli diblokir)'}
+              {' • '}Jendela {hasilGerbang.jendela} tahun{hasilGerbang.jendelaPenuh ? '' : ' (di bawah jendela penuh: beli diblokir)'}
             </p>
             <table className="w-full text-left text-sm">
               <thead className="text-xs uppercase text-slate-400"><tr className="border-b border-slate-800"><th className="py-2">Gerbang</th><th>Nama</th><th>Status</th><th>Nilai</th><th>Catatan</th></tr></thead>
