@@ -1,3 +1,5 @@
+import './index.css'
+
 /**
  * Copyright (c) 2026 IDX Screener by @NeaByteLab (https://neabyte.com)
  * SPDX-License-Identifier: MIT
