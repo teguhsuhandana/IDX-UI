@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useDashboard } from '../lib/useDashboard'
 import { useWatchlist } from '../lib/useWatchlist'
 import { useFundamental } from '../lib/useFundamental'
-import { evaluasiGerbang, type Status } from '../lib/gates'
+import { evaluasiGerbang, isBank, type Status } from '../lib/gates'
 import { rp, pct, num } from '../lib/format'
 import { Card, Stat, Loading, ErrorBox } from '../components/ui'
 
@@ -30,7 +30,7 @@ export default function DetailSaham() {
   }
 
   const hasilGerbang = fund.data
-    ? evaluasiGerbang({ tahunan: fund.data.tahunan, dividen: fund.data.dividen, harga: s.close, sbnPct: Number(sbn) || 0 })
+    ? evaluasiGerbang({ tahunan: fund.data.tahunan, dividen: fund.data.dividen, harga: s.close, sbnPct: Number(sbn) || 0, bank: isBank(s.industry) })
     : null
   const dividenPerTahun = new Map<number, number>()
   for (const d of fund.data?.dividen ?? []) {

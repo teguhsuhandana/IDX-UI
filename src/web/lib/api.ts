@@ -3,6 +3,7 @@ export type Stock = {
   close: number; change: number; per: number; pbv: number; roe: number; der: number
   dps: number; divYield: number; divMonths: number[]
   fairValue: number; entryPrice: number; mosPct: number
+  perOk: boolean; pbvOk: boolean; roeOk: boolean; yldOk: boolean; fvOk: boolean
 }
 export type Holding = {
   id: string; portfolioName: string; code: string; name: string; sector: string

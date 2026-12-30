@@ -37,13 +37,13 @@ export default function StockTable({ rows, watch, onToggle }: {
               <td className="max-w-[220px] truncate text-slate-300"><Link to={`/saham/${s.code}`} className="hover:underline">{s.name}</Link></td>
               <td className="text-slate-400">{s.sector}</td>
               <td className="text-right">{rp(s.close)}</td>
-              <td className="text-right">{pct(s.divYield)}</td>
-              <td className="text-right">{num(s.per, 1)}</td>
-              <td className="text-right">{num(s.pbv, 2)}</td>
-              <td className="text-right">{pct(s.roe, 1)}</td>
+              <td className="text-right">{s.yldOk ? pct(s.divYield) : <span className="text-slate-600" title="Di luar batas wajar">—</span>}</td>
+              <td className="text-right">{s.perOk ? num(s.per, 1) : <span className="text-slate-600" title="PER tidak valid (laba negatif atau di luar batas)">—</span>}</td>
+              <td className="text-right">{s.pbvOk ? num(s.pbv, 2) : <span className="text-slate-600" title="PBV di luar batas wajar">—</span>}</td>
+              <td className="text-right">{s.roeOk ? pct(s.roe, 1) : <span className="text-slate-600" title="ROE di luar batas wajar">—</span>}</td>
               <td className="text-right">{num(s.der, 1)}</td>
-              <td className="text-right">{rp(s.fairValue)}</td>
-              <td className={`text-right ${s.mosPct > 0 ? 'text-emerald-400' : 'text-rose-400'}`}>{pct(s.mosPct, 1)}</td>
+              <td className="text-right">{s.fvOk ? rp(s.fairValue) : <span className="text-slate-600" title="Nilai wajar lama tidak valid">—</span>}</td>
+              <td className={`text-right ${s.fvOk ? (s.mosPct > 0 ? 'text-emerald-400' : 'text-rose-400') : 'text-slate-600'}`}>{s.fvOk ? pct(s.mosPct, 1) : '—'}</td>
             </tr>
           ))}
         </tbody>

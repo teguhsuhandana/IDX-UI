@@ -1,4 +1,5 @@
 import { createClient } from '@libsql/client'
+import { evaluasiGerbang, valuasiDdm, isBank, KE_DASAR_PERSEN, type Tahunan, type Dividen } from '../src/web/lib/gates'
 
 const db = createClient({
   url: process.env.TURSO_DATABASE_URL || '',
@@ -38,7 +39,7 @@ async function loadStocks(): Promise<any[]> {
     const p: any = priceMap.get(String(s.code)) || {}
     let months: number[] = []
     try { months = JSON.parse(String(s.div_months || '[]')) } catch { months = [] }
-    return {
+    const o = {
       code: String(s.code),
       name: String(s.name || s.code),
       sector: String(s.sector || 'Lainnya'),
@@ -55,6 +56,18 @@ async function loadStocks(): Promise<any[]> {
       fairValue: Number(s.fair_value || 0),
       entryPrice: Number(s.entry_price || 0),
       mosPct: Number(s.mos_pct || 0)
+    }
+    // Bendera kualitas data: nilai di luar batas wajar tidak ditampilkan (dianggap data rusak)
+    const perOk = o.per > 0 && o.per <= 100
+    const pbvOk = o.pbv > 0 && o.pbv <= 20
+    const roeOk = o.roe > -100 && o.roe <= 100
+    const yldOk = o.divYield >= 0 && o.divYield <= 30
+    const fvOk = yldOk && o.close > 0 && o.fairValue > 0 && o.fairValue <= o.close * 5 && o.fairValue >= o.close * 0.2
+    return {
+      ...o,
+      perOk, pbvOk, roeOk, yldOk, fvOk,
+      fairValue: fvOk ? o.fairValue : 0,
+      mosPct: fvOk ? o.mosPct : 0
     }
   })
 }
@@ -86,6 +99,72 @@ export default async function handler(req: any, res: any) {
     if (method === 'GET') {
       if (path === '/api/candidates') {
         return res.status(200).json({ data: await loadStocks() })
+      }
+      if (path === '/api/screener') {
+        const stocks = await loadStocks()
+        const byCode = new Map(stocks.map((x: any) => [x.code, x]))
+        const fRows = await loadRows('SELECT * FROM fund_tahunan ORDER BY kode ASC, tahun ASC')
+        const dRows = await loadRows('SELECT kode, tanggal, jumlah FROM fund_dividen')
+        const num = (v: any) => (v === null || v === undefined ? null : Number(v))
+        const tahunanMap = new Map<string, Tahunan[]>()
+        for (const r of fRows) {
+          const k = String(r.kode)
+          const arr = tahunanMap.get(k) ?? []
+          arr.push({
+            tahun: Number(r.tahun), pendapatan: num(r.pendapatan), laba_bersih: num(r.laba_bersih),
+            ebit: num(r.ebit), dna: num(r.dna), ebitda: num(r.ebitda), cfo: num(r.cfo), capex: num(r.capex),
+            ekuitas: num(r.ekuitas), utang: num(r.utang), kas: num(r.kas), saham: num(r.saham)
+          })
+          tahunanMap.set(k, arr)
+        }
+        const dividenMap = new Map<string, Dividen[]>()
+        for (const r of dRows) {
+          const k = String(r.kode)
+          const arr = dividenMap.get(k) ?? []
+          arr.push({ tanggal: String(r.tanggal), jumlah: Number(r.jumlah) })
+          dividenMap.set(k, arr)
+        }
+        const SBN_DASAR = 7.785
+        const hasil: any[] = []
+        for (const [kode, tahunan] of tahunanMap) {
+          const st: any = byCode.get(kode)
+          if (!st) continue
+          const dividen = dividenMap.get(kode) ?? []
+          const harga = st.close > 0 ? st.close : null
+          const bank = isBank(st.industry)
+          const g = evaluasiGerbang({ tahunan, dividen, harga, sbnPct: SBN_DASAR, bank })
+          const d = valuasiDdm({ tahunan, dividen, harga, kePersen: KE_DASAR_PERSEN })
+          const gagal = g.gerbang.filter((x) => x.status === 'GAGAL').map((x) => x.id)
+          const belum = g.gerbang.filter((x) => x.status === 'BELUM BISA DIUJI').map((x) => x.id)
+          const belumOtomatis = belum.filter((id) => id !== 'G7' && id !== 'Q1')
+          const lolosOtomatis = g.jendelaPenuh && gagal.length === 0 && belumOtomatis.length === 0 && g.ember !== 'BELUM'
+          hasil.push({
+            kode, nama: st.name, sektor: st.sector, industri: st.industry, harga, bank,
+            jendela: g.jendela, jendelaPenuh: g.jendelaPenuh, ember: g.ember,
+            gerbang: g.gerbang, gagal, belum, lolosOtomatis, ddm: d
+          })
+        }
+        const distribusi: Record<string, { LOLOS: number; GAGAL: number; BELUM: number }> = {}
+        for (const h of hasil) {
+          for (const x of h.gerbang) {
+            const k = (distribusi[x.id] ??= { LOLOS: 0, GAGAL: 0, BELUM: 0 })
+            if (x.status === 'LOLOS') k.LOLOS++
+            else if (x.status === 'GAGAL') k.GAGAL++
+            else k.BELUM++
+          }
+        }
+        res.setHeader?.('Cache-Control', 's-maxage=3600, stale-while-revalidate=86400')
+        return res.status(200).json({
+          sumber: 'yfinance (sekunder, UNVERIFIED). Gerbang G7 dan Q1 selalu butuh input manual.',
+          ringkasan: {
+            diuji: hasil.length,
+            jendelaPenuh: hasil.filter((h) => h.jendelaPenuh).length,
+            lolosOtomatis: hasil.filter((h) => h.lolosOtomatis).length,
+            gagalSatu: hasil.filter((h) => h.gagal.length === 1).length
+          },
+          distribusi,
+          hasil
+        })
       }
       if (path === '/api/fundamental') {
         const code = (url.searchParams.get('code') || '').trim().toUpperCase()

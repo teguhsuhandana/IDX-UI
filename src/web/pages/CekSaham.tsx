@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { evaluasiGerbang, type Tahunan, type Dividen, type Status } from '../lib/gates'
+import { evaluasiGerbang, isBank, type Tahunan, type Dividen, type Status } from '../lib/gates'
 import { useDashboard } from '../lib/useDashboard'
 import { Card, Loading, ErrorBox, inputCls } from '../components/ui'
 import { rp } from '../lib/format'
@@ -17,7 +17,8 @@ export default function CekSaham() {
   const [loading, setLoading] = useState(false)
   const [sbn, setSbn] = useState('7.785')
 
-  const harga = data?.stocks.find((s) => s.code === aktif)?.close ?? null
+  const emiten = data?.stocks.find((s) => s.code === aktif)
+  const harga = emiten?.close ?? null
 
   useEffect(() => {
     if (!aktif) return
@@ -37,7 +38,7 @@ export default function CekSaham() {
     setAktif(kode.trim().toUpperCase())
   }
 
-  const hasil = fund ? evaluasiGerbang({ tahunan: fund.tahunan, dividen: fund.dividen, harga, sbnPct: Number(sbn) || 0 }) : null
+  const hasil = fund ? evaluasiGerbang({ tahunan: fund.tahunan, dividen: fund.dividen, harga, sbnPct: Number(sbn) || 0, bank: isBank(emiten?.industry) }) : null
 
   return (
     <div className="space-y-6">

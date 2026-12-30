@@ -3,13 +3,15 @@ import * as S from '../lib/sqp'
 import { Card, Stat, Field } from '../components/ui'
 import { rp, pct } from '../lib/format'
 import CekSaham from './CekSaham'
+import PenyaringGerbang from './PenyaringGerbang'
 
-type Tab = 'ringkasan' | 'valuasi' | 'rencana' | 'cek' | 'uji'
+type Tab = 'ringkasan' | 'valuasi' | 'rencana' | 'cek' | 'penyaring' | 'uji'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'ringkasan', label: 'Ringkasan' },
   { id: 'valuasi', label: 'Valuasi & IRR' },
   { id: 'rencana', label: 'Rencana Pensiun' },
   { id: 'cek', label: 'Cek Gerbang' },
+  { id: 'penyaring', label: 'Penyaring Otomatis' },
   { id: 'uji', label: 'Uji Rumus' }
 ]
 
@@ -46,6 +48,7 @@ export default function Framework() {
       {tab === 'valuasi' && <Valuasi />}
       {tab === 'rencana' && <Rencana />}
       {tab === 'cek' && <CekSaham />}
+      {tab === 'penyaring' && <PenyaringGerbang />}
       {tab === 'uji' && <Uji />}
     </div>
   )
