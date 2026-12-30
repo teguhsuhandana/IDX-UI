@@ -96,7 +96,7 @@ export default function Kalkulator() {
               <Stat label="Modal disetor" value={rp(r.modalDisetor)} />
               <Stat label="Saham dimiliki" value={`${num(r.lembar / 100, 0)} lot`} sub={`${num(r.lembar, 0)} lembar`} />
               <Stat label="CAGR harga (historis)" value={pct(r.cagrHarga, 2)} tone={r.cagrHarga >= 0 ? 'pos' : 'neg'} />
-              <Stat label="Selisih DRIP vs tanpa DRIP" value={rp(r.nilaiAkhir - r.nilaiTanpaDrip)} sub="Efek bunga-berbunga dari dividen" tone="pos" />
+              <Stat label="Selisih DRIP vs tanpa DRIP" value={rp(r.nilaiAkhir - r.nilaiTanpaDrip)} sub={r.nilaiAkhir >= r.nilaiTanpaDrip ? "DRIP lebih tinggi" : "DRIP lebih rendah: reinvestasi di harga yang turun"} tone={r.nilaiAkhir >= r.nilaiTanpaDrip ? "pos" : "neg"} />
             </div>
           </Card>
 
