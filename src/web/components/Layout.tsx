@@ -47,11 +47,8 @@ export default function Layout() {
   return (
     <div className="flex min-h-screen">
       <aside className="flex w-14 shrink-0 flex-col border-r border-slate-800 bg-[#0b111e] md:w-60">
-        <div className="flex h-16 items-center gap-3 border-b border-slate-800 px-4">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-500 text-slate-950">
-            <TrendingUp size={20} />
-          </div>
-          <span className="hidden font-bold tracking-tight md:block">Panen<span className="text-amber-400">Dividen</span></span>
+        <div className="flex h-16 items-center overflow-hidden border-b border-slate-800 px-3">
+          <img src="/logo.png" alt="PanenDividen" className="h-10 w-auto max-w-none select-none object-left" />
         </div>
         <nav className="flex-1 space-y-4 overflow-y-auto p-2 pt-4">
           {GROUPS.map((g) => (
