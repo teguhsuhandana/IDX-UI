@@ -4,6 +4,7 @@ import { useDashboard } from '../lib/useDashboard'
 import { useWatchlist } from '../lib/useWatchlist'
 import { useFundamental } from '../lib/useFundamental'
 import { evaluasiGerbang, isBank, type Status } from '../lib/gates'
+import FormManual from '../components/FormManual'
 import { rp, pct, num } from '../lib/format'
 import { Card, Stat, Loading, ErrorBox } from '../components/ui'
 
@@ -30,7 +31,7 @@ export default function DetailSaham() {
   }
 
   const hasilGerbang = fund.data
-    ? evaluasiGerbang({ tahunan: fund.data.tahunan, dividen: fund.data.dividen, harga: s.close, sbnPct: Number(sbn) || 0, bank: isBank(s.industry) })
+    ? evaluasiGerbang({ tahunan: fund.data.tahunan, dividen: fund.data.dividen, harga: s.close, sbnPct: Number(sbn) || 0, bank: isBank(s.industry), manual: fund.data.manual })
     : null
   const dividenPerTahun = new Map<number, number>()
   for (const d of fund.data?.dividen ?? []) {
@@ -93,6 +94,7 @@ export default function DetailSaham() {
                 ))}
               </tbody>
             </table>
+            <FormManual kode={s.code} awal={fund.data?.manual ?? null} onSimpan={fund.reload} />
           </>
         )}
       </Card>

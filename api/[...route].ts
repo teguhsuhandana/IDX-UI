@@ -14,6 +14,8 @@ export interface Tahunan {
 export interface Dividen { tanggal: string; jumlah: number }
 export interface Gerbang { id: string; nama: string; status: Status; nilai: string; catatan: string }
 export interface Hasil { jendela: number; ember: 'A' | 'B' | 'C' | 'BELUM'; gerbang: Gerbang[]; jendelaPenuh: boolean }
+/** Input manual: G7 dari opini auditor dan sanksi (LOLOS/BERSYARAT/GAGAL); Q1 dari ROIC dan WACC rata-rata 5 th. */
+export interface Manual { g7?: 'LOLOS' | 'BERSYARAT' | 'GAGAL' | null; g7Catatan?: string | null; roic?: number | null; wacc?: number | null }
 
 // Jendela data. Pedoman V8.5 menulis 5 tahun; diturunkan ke 4 tahun atas keputusan pengguna (30 Des 2026).
 export const JENDELA = 4
@@ -44,7 +46,7 @@ function dpsPerTahun(div: Dividen[]): Map<number, number> {
 }
 
 export function evaluasiGerbang(p: {
-  tahunan: Tahunan[]; dividen: Dividen[]; harga: number | null; sbnPct: number; bank?: boolean
+  tahunan: Tahunan[]; dividen: Dividen[]; harga: number | null; sbnPct: number; bank?: boolean; manual?: Manual | null
 }): Hasil {
   const bank = !!p.bank
   const rows = urut(p.tahunan)
@@ -156,8 +158,20 @@ export function evaluasiGerbang(p: {
   }
 
   // G7 tata kelola dan Q1 ROIC: input manual
-  gerbang.push(g('G7', 'Tata kelola', 'BELUM BISA DIUJI', '', 'Perlu opini auditor, pihak berelasi, sanksi: input manual'))
-  gerbang.push(g('Q1', 'ROIC >= WACC + 5', 'BELUM BISA DIUJI', '', 'Perlu modal investasi dan WACC: input manual'))
+  const mg = p.manual ?? null
+  if (mg?.g7) {
+    // BERSYARAT dianggap lulus gerbang umum (pedoman: G7 LOLOS atau BERSYARAT), dengan catatan
+    const st: Status = mg.g7 === 'GAGAL' ? 'GAGAL' : 'LOLOS'
+    gerbang.push(g('G7', 'Tata kelola', st, mg.g7, mg.g7Catatan || 'Input manual'))
+  } else {
+    gerbang.push(g('G7', 'Tata kelola', 'BELUM BISA DIUJI', '', 'Belum diisi: input manual'))
+  }
+  if (ok(mg?.roic) && ok(mg?.wacc)) {
+    const lulus = mg!.roic! >= mg!.wacc! + 5
+    gerbang.push(g('Q1', 'ROIC >= WACC + 5', lulus ? 'LOLOS' : 'GAGAL', `ROIC ${fmt(mg!.roic!)}% vs WACC ${fmt(mg!.wacc!)}% + 5`, 'Rata-rata 5 th (input manual)'))
+  } else {
+    gerbang.push(g('Q1', 'ROIC >= WACC + 5', 'BELUM BISA DIUJI', '', 'Belum diisi: input manual'))
+  }
 
   // Peran (ember) dari pedoman Bab 5: A bila payout 3 th >= 50%; B bila payout < 50%, ROE >= 15%, CAGR >= 8%
   const p3 = payouts.slice(-3).filter(Number.isFinite)
@@ -346,6 +360,8 @@ function ensureTables(): Promise<void> {
       await db.execute(`CREATE TABLE IF NOT EXISTS portfolios (
         id TEXT PRIMARY KEY, portfolio_name TEXT, stock_code TEXT,
         lots REAL, avg_price REAL, buy_date TEXT)`)
+      await db.execute(`CREATE TABLE IF NOT EXISTS gerbang_manual (
+        kode TEXT PRIMARY KEY, g7 TEXT, g7_catatan TEXT, roic REAL, wacc REAL, diperbarui TEXT)`)
       await db.execute(`CREATE TABLE IF NOT EXISTS wealth_items (
         id TEXT PRIMARY KEY, category TEXT, name TEXT, amount REAL, notes TEXT)`)
     })().catch((e) => { tablesReady = null; throw e })
@@ -520,6 +536,12 @@ export default async function handler(req: any, res: any) {
           arr.push({ tanggal: String(r.tanggal), jumlah: Number(r.jumlah) })
           dividenMap.set(k, arr)
         }
+        const manualMap = new Map<string, any>()
+        try {
+          for (const r of (await db.execute('SELECT kode, g7, g7_catatan, roic, wacc FROM gerbang_manual')).rows as any[]) {
+            manualMap.set(String(r.kode), { g7: r.g7 ?? null, g7Catatan: r.g7_catatan ?? null, roic: num(r.roic), wacc: num(r.wacc) })
+          }
+        } catch { /* tabel belum ada: manual kosong */ }
         const SBN_DASAR = 7.785
         const hasil: any[] = []
         for (const [kode, tahunan] of tahunanMap) {
@@ -528,16 +550,17 @@ export default async function handler(req: any, res: any) {
           const dividen = dividenMap.get(kode) ?? []
           const harga = st.close > 0 ? st.close : null
           const bank = isBank(st.industry)
-          const g = evaluasiGerbang({ tahunan, dividen, harga, sbnPct: SBN_DASAR, bank })
+          const g = evaluasiGerbang({ tahunan, dividen, harga, sbnPct: SBN_DASAR, bank, manual: manualMap.get(kode) ?? null })
           const d = valuasiDdm({ tahunan, dividen, harga, kePersen: KE_DASAR_PERSEN })
           const gagal = g.gerbang.filter((x) => x.status === 'GAGAL').map((x) => x.id)
           const belum = g.gerbang.filter((x) => x.status === 'BELUM BISA DIUJI').map((x) => x.id)
           const belumOtomatis = belum.filter((id) => id !== 'G7' && id !== 'Q1')
           const lolosOtomatis = g.jendelaPenuh && gagal.length === 0 && belumOtomatis.length === 0 && g.ember !== 'BELUM'
+          const lolosLengkap = g.jendelaPenuh && gagal.length === 0 && belum.length === 0 && g.ember !== 'BELUM'
           hasil.push({
             kode, nama: st.name, sektor: st.sector, industri: st.industry, harga, bank,
             jendela: g.jendela, jendelaPenuh: g.jendelaPenuh, ember: g.ember,
-            gerbang: g.gerbang, gagal, belum, lolosOtomatis, ddm: d
+            gerbang: g.gerbang, gagal, belum, lolosOtomatis, lolosLengkap, ddm: d
           })
         }
         const distribusi: Record<string, { LOLOS: number; GAGAL: number; BELUM: number }> = {}
@@ -556,6 +579,7 @@ export default async function handler(req: any, res: any) {
             diuji: hasil.length,
             jendelaPenuh: hasil.filter((h) => h.jendelaPenuh).length,
             lolosOtomatis: hasil.filter((h) => h.lolosOtomatis).length,
+            lolosLengkap: hasil.filter((h) => h.lolosLengkap).length,
             gagalSatu: hasil.filter((h) => h.gagal.length === 1).length
           },
           distribusi,
@@ -574,8 +598,14 @@ export default async function handler(req: any, res: any) {
           dividen = (await db.execute({ sql: 'SELECT tanggal, jumlah FROM fund_dividen WHERE kode = ? ORDER BY tanggal ASC', args: [code] })).rows as any[]
         } catch { dividen = [] }
         const num = (v: any) => (v === null || v === undefined ? null : Number(v))
+        let manual: any = null
+        try {
+          const mr = (await db.execute({ sql: 'SELECT g7, g7_catatan, roic, wacc, diperbarui FROM gerbang_manual WHERE kode = ?', args: [code] })).rows as any[]
+          if (mr[0]) manual = { g7: mr[0].g7 ?? null, g7Catatan: mr[0].g7_catatan ?? null, roic: num(mr[0].roic), wacc: num(mr[0].wacc), diperbarui: mr[0].diperbarui ?? null }
+        } catch { manual = null }
         res.setHeader?.('Cache-Control', 's-maxage=3600, stale-while-revalidate=86400')
         return res.status(200).json({
+          manual,
           sumber: 'yfinance (sekunder, UNVERIFIED)',
           tahunan: tahunan.map((r: any) => ({
             tahun: Number(r.tahun), pendapatan: num(r.pendapatan), laba_bersih: num(r.laba_bersih),
@@ -655,6 +685,23 @@ export default async function handler(req: any, res: any) {
       return res.status(401).json({ error: 'Kunci admin salah atau belum diatur di server' })
     }
     const body = readBody(req)
+
+    if (path === '/api/manual' && method === 'POST') {
+      const kode = String(body.kode || '').trim().toUpperCase()
+      if (!/^[A-Z]{3,5}$/.test(kode)) return res.status(400).json({ error: 'Kode saham tidak valid' })
+      const g7 = ['LOLOS', 'BERSYARAT', 'GAGAL'].includes(String(body.g7 || '')) ? String(body.g7) : null
+      const g7c = String(body.g7_catatan || '').slice(0, 300) || null
+      const roic = body.roic === '' || body.roic == null ? null : Number(body.roic)
+      const wacc = body.wacc === '' || body.wacc == null ? null : Number(body.wacc)
+      if (roic !== null && !Number.isFinite(roic)) return res.status(400).json({ error: 'ROIC tidak valid' })
+      if (wacc !== null && !Number.isFinite(wacc)) return res.status(400).json({ error: 'WACC tidak valid' })
+      await db.execute({
+        sql: `INSERT INTO gerbang_manual (kode, g7, g7_catatan, roic, wacc, diperbarui) VALUES (?, ?, ?, ?, ?, ?)
+              ON CONFLICT(kode) DO UPDATE SET g7=excluded.g7, g7_catatan=excluded.g7_catatan, roic=excluded.roic, wacc=excluded.wacc, diperbarui=excluded.diperbarui`,
+        args: [kode, g7, g7c, roic, wacc, new Date().toISOString().slice(0, 10)]
+      })
+      return res.status(200).json({ ok: true })
+    }
 
     if (path === '/api/portfolio' && method === 'POST') {
       const code = String(body.stock_code || '').trim().toUpperCase()

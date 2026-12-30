@@ -12,6 +12,8 @@ export interface Tahunan {
 export interface Dividen { tanggal: string; jumlah: number }
 export interface Gerbang { id: string; nama: string; status: Status; nilai: string; catatan: string }
 export interface Hasil { jendela: number; ember: 'A' | 'B' | 'C' | 'BELUM'; gerbang: Gerbang[]; jendelaPenuh: boolean }
+/** Input manual: G7 dari opini auditor dan sanksi (LOLOS/BERSYARAT/GAGAL); Q1 dari ROIC dan WACC rata-rata 5 th. */
+export interface Manual { g7?: 'LOLOS' | 'BERSYARAT' | 'GAGAL' | null; g7Catatan?: string | null; roic?: number | null; wacc?: number | null }
 
 // Jendela data. Pedoman V8.5 menulis 5 tahun; diturunkan ke 4 tahun atas keputusan pengguna (30 Des 2026).
 export const JENDELA = 4
@@ -42,7 +44,7 @@ function dpsPerTahun(div: Dividen[]): Map<number, number> {
 }
 
 export function evaluasiGerbang(p: {
-  tahunan: Tahunan[]; dividen: Dividen[]; harga: number | null; sbnPct: number; bank?: boolean
+  tahunan: Tahunan[]; dividen: Dividen[]; harga: number | null; sbnPct: number; bank?: boolean; manual?: Manual | null
 }): Hasil {
   const bank = !!p.bank
   const rows = urut(p.tahunan)
@@ -154,8 +156,20 @@ export function evaluasiGerbang(p: {
   }
 
   // G7 tata kelola dan Q1 ROIC: input manual
-  gerbang.push(g('G7', 'Tata kelola', 'BELUM BISA DIUJI', '', 'Perlu opini auditor, pihak berelasi, sanksi: input manual'))
-  gerbang.push(g('Q1', 'ROIC >= WACC + 5', 'BELUM BISA DIUJI', '', 'Perlu modal investasi dan WACC: input manual'))
+  const mg = p.manual ?? null
+  if (mg?.g7) {
+    // BERSYARAT dianggap lulus gerbang umum (pedoman: G7 LOLOS atau BERSYARAT), dengan catatan
+    const st: Status = mg.g7 === 'GAGAL' ? 'GAGAL' : 'LOLOS'
+    gerbang.push(g('G7', 'Tata kelola', st, mg.g7, mg.g7Catatan || 'Input manual'))
+  } else {
+    gerbang.push(g('G7', 'Tata kelola', 'BELUM BISA DIUJI', '', 'Belum diisi: input manual'))
+  }
+  if (ok(mg?.roic) && ok(mg?.wacc)) {
+    const lulus = mg!.roic! >= mg!.wacc! + 5
+    gerbang.push(g('Q1', 'ROIC >= WACC + 5', lulus ? 'LOLOS' : 'GAGAL', `ROIC ${fmt(mg!.roic!)}% vs WACC ${fmt(mg!.wacc!)}% + 5`, 'Rata-rata 5 th (input manual)'))
+  } else {
+    gerbang.push(g('Q1', 'ROIC >= WACC + 5', 'BELUM BISA DIUJI', '', 'Belum diisi: input manual'))
+  }
 
   // Peran (ember) dari pedoman Bab 5: A bila payout 3 th >= 50%; B bila payout < 50%, ROE >= 15%, CAGR >= 8%
   const p3 = payouts.slice(-3).filter(Number.isFinite)

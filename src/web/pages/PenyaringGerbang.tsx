@@ -9,7 +9,7 @@ type Hasil = {
 }
 type Data = {
   sumber: string
-  ringkasan: { diuji: number; jendelaPenuh: number; lolosOtomatis: number; gagalSatu: number }
+  ringkasan: { diuji: number; jendelaPenuh: number; lolosOtomatis: number; lolosLengkap: number; gagalSatu: number }
   distribusi: Record<string, { LOLOS: number; GAGAL: number; BELUM: number }>
   hasil: Hasil[]
 }
@@ -39,6 +39,7 @@ export default function PenyaringGerbang() {
           <Stat label="Emiten diuji" value={String(d.ringkasan.diuji)} sub="Punya data laporan" />
           <Stat label="Jendela penuh (4 th)" value={String(d.ringkasan.jendelaPenuh)} sub="Syarat minimum untuk beli" />
           <Stat label="Lolos semua gerbang otomatis" value={String(d.ringkasan.lolosOtomatis)} tone={d.ringkasan.lolosOtomatis > 0 ? 'pos' : 'neg'} sub="Masih perlu G7 dan Q1 manual" />
+          <Stat label="Lolos lengkap (termasuk G7 & Q1)" value={String(d.ringkasan.lolosLengkap)} tone={d.ringkasan.lolosLengkap > 0 ? "pos" : "neg"} sub="Semua gerbang lolos" />
           <Stat label="Gagal tepat satu gerbang" value={String(d.ringkasan.gagalSatu)} tone="gold" sub="Kandidat untuk ditinjau" />
         </div>
       </Card>
