@@ -9,9 +9,11 @@ export type Holding = {
   id: string; portfolioName: string; code: string; name: string; sector: string
   lots: number; avgPrice: number; close: number; costBasis: number; marketValue: number
   estDivYear: number; yoc: number; pnl: number; pnlPct: number; divMonths: number[]; buyDate: string
+  dividenDiterima: number
 }
 export type WealthItem = { id: string; category: string; name: string; amount: number; notes: string }
-export type Dashboard = { stocks: Stock[]; holdings: Holding[]; wealth: WealthItem[] }
+export type RiwayatDividen = { tanggal: string; kode: string; nilai: number }
+export type Dashboard = { stocks: Stock[]; holdings: Holding[]; wealth: WealthItem[]; riwayatDividen: RiwayatDividen[] }
 
 const KEY = 'nd_admin_key'
 

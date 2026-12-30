@@ -403,6 +403,15 @@ export default async function handler(req: any, res: any) {
       if (path === '/api/dashboard') {
         const stocks = await loadStocks()
         const stockByCode = new Map(stocks.map((s) => [s.code, s]))
+        const divRowsAll = await loadRows('SELECT kode, tanggal, jumlah FROM fund_dividen ORDER BY tanggal ASC')
+        const divByCode = new Map<string, { tanggal: string; jumlah: number }[]>()
+        for (const r of divRowsAll) {
+          const k = String(r.kode)
+          const arr = divByCode.get(k) ?? []
+          arr.push({ tanggal: String(r.tanggal), jumlah: Number(r.jumlah) })
+          divByCode.set(k, arr)
+        }
+        const riwayatDividen: { tanggal: string; kode: string; nilai: number }[] = []
         const pfRows = await loadRows('SELECT * FROM portfolios ORDER BY buy_date ASC')
         const wealthRows = await loadRows('SELECT * FROM wealth_items')
         const holdings = pfRows.map((p: any) => {
@@ -416,6 +425,11 @@ export default async function handler(req: any, res: any) {
           const marketValue = shares * close
           const estDivYear = shares * st.dps
           const pnl = marketValue - costBasis
+          // Dividen yang diterima: semua kejadian ex-date sejak tanggal beli x jumlah saham
+          const beli = String(p.buy_date || '0000-00-00')
+          const kejadian = (divByCode.get(code) ?? []).filter((e) => e.tanggal >= beli)
+          const dividenDiterima = kejadian.reduce((a, e) => a + e.jumlah * shares, 0)
+          for (const e of kejadian) riwayatDividen.push({ tanggal: e.tanggal, kode: code, nilai: e.jumlah * shares })
           return {
             id: String(p.id),
             portfolioName: String(p.portfolio_name || 'PENSIUN'),
@@ -432,7 +446,8 @@ export default async function handler(req: any, res: any) {
             pnl,
             pnlPct: costBasis > 0 ? (pnl / costBasis) * 100 : 0,
             divMonths: st.divMonths,
-            buyDate: String(p.buy_date || '')
+            buyDate: String(p.buy_date || ''),
+            dividenDiterima
           }
         })
         const wealth = wealthRows.map((w: any) => ({
@@ -443,7 +458,8 @@ export default async function handler(req: any, res: any) {
           notes: String(w.notes || '')
         }))
         res.setHeader?.('Cache-Control', 's-maxage=60, stale-while-revalidate=300')
-        return res.status(200).json({ stocks, holdings, wealth })
+        riwayatDividen.sort((a, b) => a.tanggal.localeCompare(b.tanggal))
+        return res.status(200).json({ stocks, holdings, wealth, riwayatDividen })
       }
       return res.status(404).json({ error: 'Endpoint tidak ditemukan' })
     }
