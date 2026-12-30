@@ -14,3 +14,18 @@ export function monthlyProjection(holdings: Holding[]): number[] {
   }
   return out
 }
+
+export function median(xs: number[]): number {
+  if (xs.length === 0) return NaN
+  const s = [...xs].sort((a, b) => a - b)
+  const m = Math.floor(s.length / 2)
+  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2
+}
+
+// Batas wajar untuk statistik sektor. Nilai di luar ini dibuang dari median (tidak dihapus dari tabel).
+export const WAJAR = {
+  per: (x: number) => x > 0 && x <= 100,
+  pbv: (x: number) => x > 0 && x <= 20,
+  roe: (x: number) => x > -100 && x <= 100,
+  yld: (x: number) => x >= 0 && x <= 30
+}

@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { Star } from 'lucide-react'
 import type { Stock } from '../lib/api'
 import { rp, pct, num } from '../lib/format'
@@ -32,8 +33,8 @@ export default function StockTable({ rows, watch, onToggle }: {
                   <Star size={16} className={watch.includes(s.code) ? 'fill-amber-400 text-amber-400' : 'text-slate-600'} />
                 </button>
               </td>
-              <td className="py-2 font-semibold text-amber-400">{s.code}</td>
-              <td className="max-w-[220px] truncate text-slate-300">{s.name}</td>
+              <td className="py-2 font-semibold"><Link to={`/saham/${s.code}`} className="text-amber-400 hover:underline">{s.code}</Link></td>
+              <td className="max-w-[220px] truncate text-slate-300"><Link to={`/saham/${s.code}`} className="hover:underline">{s.name}</Link></td>
               <td className="text-slate-400">{s.sector}</td>
               <td className="text-right">{rp(s.close)}</td>
               <td className="text-right">{pct(s.divYield)}</td>
