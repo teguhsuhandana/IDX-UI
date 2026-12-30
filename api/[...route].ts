@@ -42,6 +42,11 @@ export default async function handler(req: any, res: any) {
       }
     })
 
+    // Kontrak yang dipakai App.tsx: /api/candidates -> { data: [...] }
+    if (path === '/api/candidates' && req.method === 'GET') {
+      return res.status(200).json({ data: stocks })
+    }
+
     // 2. Endpoint Tambah / Hapus Portofolio
     if (path === '/api/portfolio' && req.method === 'POST') {
       const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body
@@ -85,7 +90,7 @@ export default async function handler(req: any, res: any) {
     const stockByCode = new Map(stocks.map(s => [s.code, s]))
     const holdings = pfRows.map((p: any) => {
       const code = String(p.stock_code)
-      const st = stockByCode.get(code) || { name: code, sector: 'Lainnya', close: Number(p.avg_price), dps: 0, divYield: 0, divMonths:, fairValue: 0, mosPct: 0 }
+      const st = stockByCode.get(code) || { name: code, sector: 'Lainnya', close: Number(p.avg_price), dps: 0, divYield: 0, divMonths: [], fairValue: 0, mosPct: 0 }
       const shares = Number(p.lots) * 100
       const costBasis = shares * Number(p.avg_price)
       const marketValue = shares * (st.close || Number(p.avg_price))
@@ -108,7 +113,7 @@ export default async function handler(req: any, res: any) {
         yoc,
         pnl,
         pnlPct,
-        divMonths: st.divMonths.length ? st.divMonths :,
+        divMonths: st.divMonths.length ? st.divMonths : [],
         buyDate: String(p.buy_date || '')
       }
     })
