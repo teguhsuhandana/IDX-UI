@@ -52,3 +52,19 @@ CREATE TABLE IF NOT EXISTS fund_bank_metrics_quality (
 );
 CREATE INDEX IF NOT EXISTS idx_fund_bank_metrics_quality_year
   ON fund_bank_metrics_quality(kode, tahun);
+
+-- Persisted SQP-ID V8.3 analysis snapshots. Inputs and outputs are retained
+-- together so later methodology revisions do not rewrite historical decisions.
+CREATE TABLE IF NOT EXISTS sqp_v83_analysis_history (
+  id TEXT PRIMARY KEY,
+  kode TEXT NOT NULL,
+  as_of TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('COMPLETE', 'INCOMPLETE')),
+  score REAL,
+  decision TEXT NOT NULL,
+  input_json TEXT NOT NULL,
+  report_json TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sqp_v83_history_code_date
+  ON sqp_v83_analysis_history(kode, as_of DESC, created_at DESC);
