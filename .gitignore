@@ -17,3 +17,9 @@ dist/
 # OS
 .DS_Store
 Thumbs.db
+
+# Artefak lokal dan tes
+__pycache__/
+tests/.out/
+dist/
+node_modules/

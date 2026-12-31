@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "dev": "vite"
+    "dev": "vite",
+    "test": "node tests/run-ts.mjs && python3 -m unittest discover -s tests -p \"test_*.py\""
   },
   "dependencies": {
     "@libsql/client": "^0.17.0",
