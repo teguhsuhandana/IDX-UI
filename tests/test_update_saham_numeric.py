@@ -214,11 +214,11 @@ class MonthlyPriceSafetyTests(unittest.TestCase):
 
 
 class FakeYahooFrame:
-    def __init__(self, rows):
+    def __init__(self, rows, columns=None):
         self.rows = rows
         self.empty = not bool(rows)
         self.index = list(rows.keys())
-        self.columns = ["2025-12-31"]
+        self.columns = columns if columns is not None else ["2025-12-31"]
         self.loc = self
 
     def __getitem__(self, key):
