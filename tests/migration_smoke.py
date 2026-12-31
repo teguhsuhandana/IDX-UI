@@ -62,8 +62,12 @@ def main() -> None:
     else:
         raise AssertionError("bank metrics foreign key did not reject orphan row")
 
+    db.execute("INSERT INTO sqp_v83_analysis_history (id, kode, as_of, status, decision, input_json, report_json, created_at) VALUES ('a1', 'BBCA', '2026-12-31', 'INCOMPLETE', 'BELUM BISA DIUJI', '{}', '{}', '2026-12-31T00:00:00Z')")
+    history = db.execute("SELECT kode, status, decision FROM sqp_v83_analysis_history WHERE id='a1'").fetchone()
+    assert history == ("BBCA", "INCOMPLETE", "BELUM BISA DIUJI")
+
     db.commit()
-    print("PASS: migration syntax, idempotency, defaults, and composite foreign keys")
+    print("PASS: migration syntax, idempotency, defaults, composite foreign keys, and V8.3 history table")
     db.close()
 
 if __name__ == "__main__":
