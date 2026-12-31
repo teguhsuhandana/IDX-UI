@@ -1,0 +1,28 @@
+name: Apply SQP-ID V8.3 additive Turso migration
+on:
+  push:
+    branches:
+      - 'phase2/fundamental-data-contract'
+    paths:
+      - 'migrations/20261231_fundamental_data_quality.sql'
+      - 'tools/apply_turso_migration.py'
+      - '.github/workflows/apply-turso-migration.yml'
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install libsql-client
+      - name: Apply additive migration and verify tables
+        env:
+          TURSO_DATABASE_URL: \${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: \${{ secrets.TURSO_AUTH_TOKEN }}
+        run: python tools/apply_turso_migration.py | tee migration-apply-report.json
+      - name: Publish migration result
+        if: always()
+        run: |
+          echo '### SQP-ID V8.3 Turso migration' >> "$GITHUB_STEP_SUMMARY"
+          if [ -f migration-apply-report.json ]; then cat migration-apply-report.json >> "$GITHUB_STEP_SUMMARY"; else echo 'Migration failed. Inspect job logs.' >> "$GITHUB_STEP_SUMMARY"; fi
