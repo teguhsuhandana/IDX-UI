@@ -1,0 +1,29 @@
+name: Seed BBCA FY2024 primary-source bank metrics
+on:
+  push:
+    branches:
+      - 'phase2/fundamental-data-contract'
+    paths:
+      - 'data/seed/bbca-fy2024-bank-metrics.json'
+      - 'tools/seed_bbca_bank_metrics.mjs'
+      - '.github/workflows/seed-bbca-bank-metrics.yml'
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Upsert sourced BBCA FY2024 metrics
+        env:
+          TURSO_DATABASE_URL: \${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: \${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node tools/seed_bbca_bank_metrics.mjs | tee bbca-seed-report.json
+      - name: Publish result
+        if: always()
+        run: |
+          echo '### BBCA FY2024 sourced bank metrics' >> "$GITHUB_STEP_SUMMARY"
+          if [ -f bbca-seed-report.json ]; then cat bbca-seed-report.json >> "$GITHUB_STEP_SUMMARY"; else echo 'Seed failed; inspect logs.' >> "$GITHUB_STEP_SUMMARY"; fi
