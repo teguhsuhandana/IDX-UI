@@ -658,7 +658,8 @@ export default async function handler(req: any, res: any) {
             jendelaPenuh: hasil.filter((h) => h.jendelaPenuh).length,
             lolosOtomatis: hasil.filter((h) => h.lolosOtomatis).length,
             lolosLengkap: hasil.filter((h) => h.lolosLengkap).length,
-            gagalSatu: hasil.filter((h) => h.gagal.length === 1).length
+            gagalSatu: hasil.filter((h) => h.gagal.length === 1).length,
+            dataQualityIncomplete: hasil.filter((h) => !h.dataQualityComplete).length
           },
           distribusi,
           hasil
