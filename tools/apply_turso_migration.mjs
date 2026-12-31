@@ -6,7 +6,8 @@ const authToken = process.env.TURSO_AUTH_TOKEN;
 if (!url || !authToken) throw new Error("TURSO_DATABASE_URL / TURSO_AUTH_TOKEN belum tersedia.");
 const client = createClient({ url, authToken });
 const source = await readFile("migrations/20261231_fundamental_data_quality.sql", "utf8");
-const statements = source.split(";").map(s => s.replace(/^\s*--.*$/gm, "").trim()).filter(Boolean);
+const withoutComments = source.replace(/^\s*--.*$/gm, "");
+const statements = withoutComments.split(";").map(s => s.trim()).filter(Boolean);
 try {
   for (const sql of statements) await client.execute(sql);
   const names = ["fund_tahunan_quality","fund_dividen_quality","fund_bank_metrics_quality","sqp_v83_analysis_history"];
