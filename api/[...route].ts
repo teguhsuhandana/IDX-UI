@@ -603,12 +603,12 @@ export default async function handler(req: any, res: any) {
           const bank = isBank(st.industry)
           const annualWindow = [...tahunan].sort((a, b) => a.tahun - b.tahun).slice(-JENDELA)
           const requiredFields = bank ? ['laba_bersih', 'ekuitas', 'saham'] : ['laba_bersih', 'saham', 'cfo', 'capex', 'ekuitas', 'utang', 'kas', 'ebit', 'dna']
+          const parseObject = (value: any) => {
+            try { return typeof value === 'string' ? JSON.parse(value || '{}') : (value ?? {}) } catch { return {} }
+          }
           const annualQuality = annualWindow.map((row) => {
             const q = qualityByCodeYear.get(`${kode}:${row.tahun}`)
             if (!q) return { status: 'UNUSABLE', issues: ['Metadata lineage tahunan tidak tersedia'] }
-            const parseObject = (value: any) => {
-              try { return typeof value === 'string' ? JSON.parse(value || '{}') : (value ?? {}) } catch { return {} }
-            }
             return assessAnnualDataQuality({
               kode, tahun: row.tahun, periode_akhir: q.periode_akhir ?? null,
               sumber: 'yfinance', sumber_ref: q.sumber_ref ?? null,
