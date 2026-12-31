@@ -23,12 +23,23 @@ export interface FundamentalDividendQualityRow {
   diperbarui: string | null
 }
 
+export interface BankMetricsQualityRow {
+  tahun: number
+  metrics: Record<string, number | null>
+  sumberRef: string | null
+  basisLaporan: string
+  statusAudit: string
+  validasi: Record<string, string>
+  diperbarui: string | null
+}
+
 export interface FundamentalResponse {
   tahunan: Tahunan[]
   dividen: Dividen[]
   manual: Manual | null
   dataQuality: FundamentalQualityRow[]
   dividendQuality: FundamentalDividendQualityRow[]
+  bankMetricsQuality: BankMetricsQualityRow[]
   dataQualityStatus: 'METADATA_AVAILABLE' | 'LEGACY_UNVERIFIED'
 }
 
@@ -101,6 +112,12 @@ function validateResponse(j: any): FundamentalResponse {
     manual: j.manual ?? null,
     dataQuality,
     dividendQuality,
+    bankMetricsQuality: Array.isArray(j.bankMetricsQuality) ? j.bankMetricsQuality.map((q: any) => ({
+      tahun: Number(q.tahun), metrics: q.metrics && typeof q.metrics === 'object' ? q.metrics : {},
+      sumberRef: q.sumberRef ?? null, basisLaporan: String(q.basisLaporan ?? 'TIDAK_DIKETAHUI'),
+      statusAudit: String(q.statusAudit ?? 'UNKNOWN'), validasi: q.validasi && typeof q.validasi === 'object' ? q.validasi : {},
+      diperbarui: q.diperbarui ?? null
+    })) : [],
     dataQualityStatus: j.dataQualityStatus === 'METADATA_AVAILABLE' ? 'METADATA_AVAILABLE' : 'LEGACY_UNVERIFIED'
   }
 }
@@ -133,9 +150,11 @@ export function useFundamental(kode: string) {
 }
 
 /** One shared policy for detail/check pages: no financial verdict without complete annual and dividend lineage. */
-export function hasCompleteFundamentalLineage(data: FundamentalResponse | null): boolean {
+export function hasCompleteFundamentalLineage(data: FundamentalResponse | null, bank = false): boolean {
   if (!data || data.dataQualityStatus !== 'METADATA_AVAILABLE') return false
-  const required = ['laba_bersih', 'ebit', 'dna', 'cfo', 'capex', 'ekuitas', 'utang', 'kas', 'saham']
+  const required = bank
+    ? ['laba_bersih', 'ekuitas', 'saham']
+    : ['laba_bersih', 'ebit', 'dna', 'cfo', 'capex', 'ekuitas', 'utang', 'kas', 'saham']
   const annualWindow = [...data.tahunan].sort((a, b) => a.tahun - b.tahun).slice(-4)
   if (annualWindow.length !== 4) return false
   const qualityByYear = new Map(data.dataQuality.map((q) => [q.tahun, q] as const))
@@ -148,6 +167,17 @@ export function hasCompleteFundamentalLineage(data: FundamentalResponse | null):
       && required.every((field) => !!q.lineItemMap[field] && q.validasi[field] === 'OK')
   })
   if (!annualComplete) return false
+  if (bank) {
+    const requiredBankMetrics = ['net_income_parent', 'parent_equity', 'roe_pct', 'nim_pct', 'npl_gross_pct', 'car_pct', 'ldr_pct', 'cost_of_credit_pct']
+    const bankByYear = new Map(data.bankMetricsQuality.map((q) => [q.tahun, q] as const))
+    const bankComplete = annualWindow.every((row) => {
+      const q = bankByYear.get(row.tahun)
+      return !!q && !!q.sumberRef && q.basisLaporan !== 'TIDAK_DIKETAHUI'
+        && ['AUDITED', 'UNAUDITED'].includes(q.statusAudit)
+        && requiredBankMetrics.every((field) => Number.isFinite(Number(q.metrics[field])) && q.validasi[field] === 'OK')
+    })
+    if (!bankComplete) return false
+  }
   const dividendsInWindow = data.dividen.filter((d) => annualWindow.some((y) => d.tanggal.slice(0, 4) === String(y.tahun)))
   const qualityByDate = new Map(data.dividendQuality.map((q) => [q.tanggal, q] as const))
   return dividendsInWindow.every((d) => {
