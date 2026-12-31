@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { evaluasiGerbang, isBank, type Tahunan, type Dividen, type Status } from '../lib/gates'
 import { useDashboard } from '../lib/useDashboard'
+import { hasCompleteFundamentalLineage, useFundamental }
 import { Card, Loading, ErrorBox, inputCls } from '../components/ui'
 import { rp } from '../lib/format'
 
@@ -12,7 +13,7 @@ export default function CekSaham() {
   const { data } = useDashboard()
   const [kode, setKode] = useState('')
   const [aktif, setAktif] = useState('')
-  const [fund, setFund] = useState<{ tahunan: Tahunan[]; dividen: Dividen[] } | null>(null)
+  const fund = useFundamental(aktif)
   const [err, setErr] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [sbn, setSbn] = useState('7.785')
@@ -20,25 +21,16 @@ export default function CekSaham() {
   const emiten = data?.stocks.find((s) => s.code === aktif)
   const harga = emiten?.close ?? null
 
-  useEffect(() => {
-    if (!aktif) return
-    setLoading(true); setErr(null)
-    fetch(`/api/fundamental?code=${encodeURIComponent(aktif)}`)
-      .then((r) => r.json())
-      .then((j) => {
-        if (j.error) throw new Error(j.error)
-        setFund({ tahunan: j.tahunan, dividen: j.dividen })
-      })
-      .catch((e: unknown) => { setFund(null); setErr(e instanceof Error ? e.message : 'Gagal') })
-      .finally(() => setLoading(false))
-  }, [aktif])
-
   function cari(e: React.FormEvent) {
     e.preventDefault()
     setAktif(kode.trim().toUpperCase())
   }
 
-  const hasil = fund ? evaluasiGerbang({ tahunan: fund.tahunan, dividen: fund.dividen, harga, sbnPct: Number(sbn) || 0, bank: isBank(emiten?.industry) }) : null
+  const dataQualityComplete = hasCompleteFundamentalLineage(fund.data)
+  const hasil = fund.data ? evaluasiGerbang({
+    tahunan: fund.data.tahunan, dividen: fund.data.dividen, harga,
+    sbnPct: Number(sbn) || 0, bank: isBank(emiten?.industry), dataQualityComplete
+  }) : null
 
   return (
     <div className="space-y-6">
@@ -55,14 +47,15 @@ export default function CekSaham() {
         </form>
       </Card>
 
-      {loading && <Loading />}
-      {err && <ErrorBox msg={err} />}
+      {fund.loading && <Loading />}
+      {fund.error && <ErrorBox msg={fund.error} />}
 
-      {hasil && fund && (
+      {hasil && fund.data && (
         <>
           <Card title={`${aktif}: peran ${hasil.ember === 'BELUM' ? 'belum bisa ditentukan' : hasil.ember}`}
             sub={`Jendela data ${hasil.jendela} tahun${hasil.jendelaPenuh ? '' : ' (di bawah jendela penuh: beli diblokir)'}`}>
-            {fund.tahunan.length === 0 ? (
+            {!dataQualityComplete && <p className="mb-3 rounded-lg border border-amber-700/60 bg-amber-950/20 p-3 text-sm text-amber-200">Penilaian ditahan: metadata laporan atau penyesuaian dividen belum lengkap. LOLOS/GAGAL tidak akan diberikan.</p>}
+            {fund.data.tahunan.length === 0 ? (
               <p className="text-sm text-slate-400">Belum ada data laporan untuk {aktif}. Jalankan workflow "Update Fundamental Tahunan" di GitHub Actions.</p>
             ) : (
               <table className="w-full text-left text-sm">
