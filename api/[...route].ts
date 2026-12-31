@@ -1,5 +1,5 @@
 import { createClient } from '@libsql/client'
-import { assessAnnualDataQuality } from '../src/web/lib/dataQuality.ts'
+import { assessAnnualDataQuality, assessBankMetricsQuality } from '../src/web/lib/dataQuality.ts'
 // Mesin gerbang SQP-ID (salinan dari src/web/lib/gates.ts; dijaga sinkron). Disalin ke sini agar API berdiri sendiri.
 // Evaluator gerbang SQP-ID V8.5 dari data tahunan. Pure function: mudah diuji.
 // Data yang tidak tersedia = BELUM BISA DIUJI (P5). Tidak pernah diisi dari perkiraan.
