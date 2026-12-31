@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { evaluasiGerbang, isBank } from "../lib/gates";
 import { useSearchParams } from 'react-router-dom';
 import { adminRead, adminWrite } from '../lib/api';
 import { Card, ErrorBox } from '../components/ui';
@@ -9,6 +10,7 @@ type Result = {
   score:{score:number|null;band:string|null;confidence:string|null};
   valuation:{bear:number|null;base:number|null;bull:number|null;mos:{base:number|null};issues:string[]};
   decision:{decision:string;reason:string};
+  finalDecision?:{calon:string;pemilik:string;alasan:string[]};
   disqualifier:{overall:string};
   report:{complete:boolean;missing:string[]};
 };
@@ -62,7 +64,12 @@ export default function AnalisisV83(){
  }
  async function submit(){
   setBusy(true);setError(null);setResult(null);
-  try{const payload=JSON.parse(raw);const j=await adminWrite<{ok:boolean;result:Result}>('POST','/api/sqp-v83/analysis',payload);setResult(j.result);setKode(j.result.kode);setActiveTab('overview');await loadHistory(j.result.kode)}
+  try{const payload=JSON.parse(raw);
+    const target=payload.analysis??payload;
+    if(issuerData){
+      const h=evaluasiGerbang({tahunan:issuerData.tahunan,dividen:issuerData.dividen,harga:Number(target.marketPrice)||null,sbnPct:7.785,bank:isBank(issuerData.industri),manual:issuerData.manual});
+      target.gates={ember:h.ember==='BELUM'?null:h.ember,jendelaPenuh:h.jendelaPenuh,statuses:h.gerbang.map(g=>g.status)};
+    }const j=await adminWrite<{ok:boolean;result:Result}>('POST','/api/sqp-v83/analysis',payload);setResult(j.result);setKode(j.result.kode);setActiveTab('overview');await loadHistory(j.result.kode)}
   catch(e){setError(e instanceof Error?e.message:'Input analisis tidak valid')}
   finally{setBusy(false)}
  }
@@ -84,7 +91,7 @@ export default function AnalisisV83(){
   {activeTab==='overview'&&<div className="grid gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(320px,.8fr)]">
    <div className="space-y-4">
     <Panel title="Hasil keputusan analisis" icon={BarChart3}>
-     {result?<><div className="flex flex-wrap items-center justify-between gap-3"><div><div className="text-xs text-slate-500">{result.kode} • {result.asOf}</div><div className="mt-1 text-2xl font-bold">{result.decision.decision}</div><p className="mt-1 max-w-2xl text-sm text-slate-400">{result.decision.reason}</p></div><span className="rounded-full border border-amber-800 bg-amber-950/40 px-3 py-1 text-xs text-amber-300">{result.disqualifier.overall}</span></div><div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">{[{k:'Fair value Bear',v:money(result.valuation.bear)},{k:'Fair value Base',v:money(result.valuation.base)},{k:'Fair value Bull',v:money(result.valuation.bull)},{k:'MOS Base',v:result.valuation.mos.base==null?'—':result.valuation.mos.base.toFixed(1)+'%'}].map(x=><div key={x.k} className="rounded-xl bg-slate-900/80 p-3"><div className="text-[11px] text-slate-500">{x.k}</div><div className="mt-1 font-semibold">{x.v}</div></div>)}</div>{result.valuation.issues.length>0&&<div className="mt-3 rounded-xl border border-amber-900/70 bg-amber-950/20 p-3 text-xs text-amber-200"><AlertTriangle size={14} className="mr-1 inline"/> {result.valuation.issues.join(' ')}</div>}</>:<div className="rounded-xl border border-dashed border-slate-700 p-8 text-center"><BarChart3 size={28} className="mx-auto text-slate-600"/><p className="mt-3 font-medium text-slate-300">Belum ada hasil analisis</p><p className="mt-1 text-xs text-slate-500">Isi data dan jalankan mesin SQP-ID untuk menghasilkan skor, valuasi, dan keputusan.</p></div>}
+     {result?<><div className="flex flex-wrap items-center justify-between gap-3"><div><div className="text-xs text-slate-500">{result.kode} • {result.asOf}</div><div className="mt-1 text-2xl font-bold">{result.finalDecision?.calon??result.decision.decision}</div><p className="mt-1 max-w-2xl text-sm text-slate-400">{(result.finalDecision?.alasan??[result.decision.reason]).join(" ")}</p><p className="mt-1 text-[11px] text-slate-500">Keputusan final mengikuti SQP-ID V8.5. Catatan skor V8.3: {result.decision.decision}.</p></div><span className="rounded-full border border-amber-800 bg-amber-950/40 px-3 py-1 text-xs text-amber-300">{result.disqualifier.overall}</span></div><div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">{[{k:'Fair value Bear',v:money(result.valuation.bear)},{k:'Fair value Base',v:money(result.valuation.base)},{k:'Fair value Bull',v:money(result.valuation.bull)},{k:'MOS Base',v:result.valuation.mos.base==null?'—':result.valuation.mos.base.toFixed(1)+'%'}].map(x=><div key={x.k} className="rounded-xl bg-slate-900/80 p-3"><div className="text-[11px] text-slate-500">{x.k}</div><div className="mt-1 font-semibold">{x.v}</div></div>)}</div>{result.valuation.issues.length>0&&<div className="mt-3 rounded-xl border border-amber-900/70 bg-amber-950/20 p-3 text-xs text-amber-200"><AlertTriangle size={14} className="mr-1 inline"/> {result.valuation.issues.join(' ')}</div>}</>:<div className="rounded-xl border border-dashed border-slate-700 p-8 text-center"><BarChart3 size={28} className="mx-auto text-slate-600"/><p className="mt-3 font-medium text-slate-300">Belum ada hasil analisis</p><p className="mt-1 text-xs text-slate-500">Isi data dan jalankan mesin SQP-ID untuk menghasilkan skor, valuasi, dan keputusan.</p></div>}
     </Panel>
     <Panel title="Kontrol kualitas & kelengkapan bukti" icon={ClipboardList}>
      <div className="space-y-3">{[{name:'Skor 10 dimensi',desc:'Bobot, alasan, dan referensi bukti',ok:!!result&&result.score.score!==null},{name:'Valuasi multi-metode',desc:'Bear / Base / Bull dan kelayakan metode',ok:!!result&&result.valuation.base!==null},{name:'Automatic disqualifier',desc:'7 pemeriksaan risiko fatal',ok:!!result&&result.disqualifier.overall!=='DATA_TIDAK_CUKUP'},{name:'Laporan riset 23 bagian',desc:'Setiap fakta wajib punya referensi sumber',ok:!!result&&result.report.complete}].map(x=><div key={x.name} className="flex items-center gap-3 border-b border-slate-800 pb-3 last:border-0 last:pb-0"><span className={x.ok?'text-emerald-400':'text-slate-600'}>{x.ok?<CheckCircle2 size={18}/>:<AlertTriangle size={18}/>}</span><div className="min-w-0 flex-1"><div className="text-sm font-medium">{x.name}</div><div className="text-xs text-slate-500">{x.desc}</div></div><span className={`text-[10px] font-semibold ${x.ok?'text-emerald-400':'text-amber-400'}`}>{x.ok?'LOLOS':'BELUM'}</span></div>)}</div>

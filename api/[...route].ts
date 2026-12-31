@@ -773,8 +773,13 @@ export default async function handler(req: any, res: any) {
           const mr = (await db.execute({ sql: 'SELECT g7, g7_catatan, roic, wacc, diperbarui FROM gerbang_manual WHERE kode = ?', args: [code] })).rows as any[]
           if (mr[0]) manual = { g7: mr[0].g7 ?? null, g7Catatan: mr[0].g7_catatan ?? null, roic: num(mr[0].roic), wacc: num(mr[0].wacc), diperbarui: mr[0].diperbarui ?? null }
         } catch { manual = null }
+        let industri: string | null = null
+        try {
+          industri = ((await db.execute({ sql: 'SELECT industry FROM stock_screener WHERE code = ?', args: [code] })).rows[0] as any)?.industry ?? null
+        } catch { industri = null }
         res.setHeader?.('Cache-Control', 'no-store')
         return res.status(200).json({
+          industri,
           manual,
           sumber: 'yfinance (sekunder, UNVERIFIED)',
           dataQualityStatus: qualityAvailable ? 'METADATA_AVAILABLE' : 'LEGACY_UNVERIFIED',
@@ -874,7 +879,7 @@ export default async function handler(req: any, res: any) {
       try {
         await db.execute({
           sql: 'INSERT INTO sqp_v83_analysis_history (id, kode, as_of, status, score, decision, input_json, report_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-          args: [id, result.kode, result.asOf, result.status, result.score.score, result.decision.decision, JSON.stringify(input), JSON.stringify(result), createdAt]
+          args: [id, result.kode, result.asOf, result.status, result.score.score, result.finalDecision.calon, JSON.stringify(input), JSON.stringify(result), createdAt]
         })
       } catch (e) {
         console.error('[api/sqp-v83/analysis] tabel histori belum siap', e)
