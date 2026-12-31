@@ -1,22 +1,111 @@
 import { useEffect, useState } from 'react'
 import type { Tahunan, Dividen, Manual } from './gates'
 
+export interface FundamentalQualityRow {
+  tahun: number
+  periodeAkhir: string | null
+  mataUang: string | null
+  skala: number | null
+  basisLaporan: string
+  statusAudit: string
+  sumberRef: string | null
+  lineItemMap: Record<string, string | null>
+  validasi: Record<string, string>
+  diperbarui: string | null
+}
+
+export interface FundamentalResponse {
+  tahunan: Tahunan[]
+  dividen: Dividen[]
+  manual: Manual | null
+  dataQuality: FundamentalQualityRow[]
+  dataQualityStatus: 'METADATA_AVAILABLE' | 'LEGACY_UNVERIFIED'
+}
+
+function finiteOrNull(value: unknown): number | null {
+  if (value === null || value === undefined) return null
+  const n = Number(value)
+  return Number.isFinite(n) ? n : null
+}
+
+function validateResponse(j: any): FundamentalResponse {
+  if (!j || !Array.isArray(j.tahunan) || !Array.isArray(j.dividen)) {
+    throw new Error('Format data fundamental dari server tidak valid')
+  }
+  const years = new Set<number>()
+  const tahunan: Tahunan[] = j.tahunan.map((r: any) => {
+    const tahun = Number(r.tahun)
+    if (!Number.isInteger(tahun) || tahun < 1900 || tahun > 2200 || years.has(tahun)) {
+      throw new Error('Tahun fundamental tidak valid atau duplikat')
+    }
+    years.add(tahun)
+    return {
+      tahun,
+      pendapatan: finiteOrNull(r.pendapatan),
+      laba_bersih: finiteOrNull(r.laba_bersih),
+      ebit: finiteOrNull(r.ebit),
+      dna: finiteOrNull(r.dna),
+      ebitda: finiteOrNull(r.ebitda),
+      cfo: finiteOrNull(r.cfo),
+      capex: finiteOrNull(r.capex),
+      ekuitas: finiteOrNull(r.ekuitas),
+      utang: finiteOrNull(r.utang),
+      kas: finiteOrNull(r.kas),
+      saham: finiteOrNull(r.saham)
+    }
+  })
+  const dividen: Dividen[] = j.dividen.map((r: any) => {
+    const jumlah = finiteOrNull(r.jumlah)
+    if (typeof r.tanggal !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(r.tanggal) || jumlah === null) {
+      throw new Error('Riwayat dividen mengandung tanggal atau angka tidak valid')
+    }
+    return { tanggal: r.tanggal, jumlah }
+  })
+  const dataQuality: FundamentalQualityRow[] = Array.isArray(j.dataQuality)
+    ? j.dataQuality.map((q: any) => ({
+        tahun: Number(q.tahun),
+        periodeAkhir: q.periodeAkhir ?? null,
+        mataUang: q.mataUang ?? null,
+        skala: finiteOrNull(q.skala),
+        basisLaporan: String(q.basisLaporan ?? 'TIDAK_DIKETAHUI'),
+        statusAudit: String(q.statusAudit ?? 'UNKNOWN'),
+        sumberRef: q.sumberRef ?? null,
+        lineItemMap: q.lineItemMap && typeof q.lineItemMap === 'object' ? q.lineItemMap : {},
+        validasi: q.validasi && typeof q.validasi === 'object' ? q.validasi : {},
+        diperbarui: q.diperbarui ?? null
+      }))
+    : []
+  return {
+    tahunan,
+    dividen,
+    manual: j.manual ?? null,
+    dataQuality,
+    dataQualityStatus: j.dataQualityStatus === 'METADATA_AVAILABLE' ? 'METADATA_AVAILABLE' : 'LEGACY_UNVERIFIED'
+  }
+}
+
 export function useFundamental(kode: string) {
   const [tick, setTick] = useState(0)
-  const [data, setData] = useState<{ tahunan: Tahunan[]; dividen: Dividen[]; manual: Manual | null } | null>(null)
+  const [data, setData] = useState<FundamentalResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   useEffect(() => {
     if (!kode) return
+    const controller = new AbortController()
     setLoading(true); setError(null); setData(null)
-    fetch(`/api/fundamental?code=${encodeURIComponent(kode)}`)
-      .then((r) => r.json())
-      .then((j) => {
-        if (j.error) throw new Error(j.error)
-        setData({ tahunan: j.tahunan, dividen: j.dividen, manual: j.manual ?? null })
+    fetch(`/api/fundamental?code=${encodeURIComponent(kode)}`, { signal: controller.signal })
+      .then(async (r) => {
+        const j = await r.json()
+        if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`)
+        return validateResponse(j)
       })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Gagal'))
-      .finally(() => setLoading(false))
+      .then(setData)
+      .catch((e: unknown) => {
+        if (e instanceof Error && e.name === 'AbortError') return
+        setError(e instanceof Error ? e.message : 'Gagal')
+      })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
   }, [kode, tick])
   const reload = () => setTick((n) => n + 1)
   return { data, error, loading, reload }
