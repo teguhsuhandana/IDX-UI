@@ -19,8 +19,8 @@ jobs:
         run: npm install --ignore-scripts --no-audit --no-fund
       - name: Upsert sourced BBCA FY2024 metrics
         env:
-          TURSO_DATABASE_URL: \${{ secrets.TURSO_DATABASE_URL }}
-          TURSO_AUTH_TOKEN: \${{ secrets.TURSO_AUTH_TOKEN }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
         run: node tools/seed_bbca_bank_metrics.mjs | tee bbca-seed-report.json
       - name: Publish result
         if: always()
