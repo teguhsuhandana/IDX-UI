@@ -24,7 +24,7 @@ export default function CekSaham() {
     setAktif(kode.trim().toUpperCase())
   }
 
-  const dataQualityComplete = hasCompleteFundamentalLineage(fund.data)
+  const dataQualityComplete = hasCompleteFundamentalLineage(fund.data, isBank(emiten?.industry))
   const hasil = fund.data ? evaluasiGerbang({
     tahunan: fund.data.tahunan, dividen: fund.data.dividen, harga,
     sbnPct: Number(sbn) || 0, bank: isBank(emiten?.industry), dataQualityComplete
