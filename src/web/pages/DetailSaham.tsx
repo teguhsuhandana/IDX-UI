@@ -33,7 +33,7 @@ export default function DetailSaham() {
   const qualityFields = ['laba_bersih', 'ebit', 'dna', 'cfo', 'capex', 'ekuitas', 'utang', 'kas', 'saham']
   const qualityRows = fund.data?.dataQuality ?? []
   const annualWindow = [...(fund.data?.tahunan ?? [])].sort((a, b) => a.tahun - b.tahun).slice(-4)
-  const qualityByYear = new Map(qualityRows.map((q) => [q.tahun, q]))
+  const qualityByYear = new Map(qualityRows.map((q) => [q.tahun, q] as const))
   const annualQualityComplete = annualWindow.length === 4 && annualWindow.every((row) => {
     const q = qualityByYear.get(row.tahun)
     return !!q && !!q.periodeAkhir && !!q.mataUang && !!q.skala && q.skala > 0
@@ -43,7 +43,7 @@ export default function DetailSaham() {
       && qualityFields.every((field) => !!q.lineItemMap[field] && q.validasi[field] === 'OK')
   })
   const dividendsInWindow = (fund.data?.dividen ?? []).filter((d) => annualWindow.some((y) => d.tanggal.slice(0, 4) === String(y.tahun)))
-  const dividendQualityByDate = new Map((fund.data?.dividendQuality ?? []).map((q) => [q.tanggal, q]))
+  const dividendQualityByDate = new Map((fund.data?.dividendQuality ?? []).map((q) => [q.tanggal, q] as const))
   const dividendsQualityComplete = dividendsInWindow.every((d) => {
     const q = dividendQualityByDate.get(d.tanggal)
     return !!q && q.adjustmentBasis !== 'UNKNOWN' && !!q.sumberRef && q.validasi.jumlah === 'OK'
