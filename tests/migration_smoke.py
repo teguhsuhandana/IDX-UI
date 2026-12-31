@@ -33,6 +33,7 @@ def main() -> None:
 
     db.execute("INSERT INTO fund_tahunan (kode, tahun) VALUES ('BBCA', 2025)")
     db.execute("INSERT INTO fund_tahunan_quality (kode, tahun) VALUES ('BBCA', 2025)")
+    db.execute("INSERT INTO fund_bank_metrics_quality (kode, tahun) VALUES ('BBCA', 2025)")
     db.execute("INSERT INTO fund_dividen (kode, tanggal, jumlah) VALUES ('BBCA', '2025-06-01', 100)")
     db.execute("INSERT INTO fund_dividen_quality (kode, tanggal) VALUES ('BBCA', '2025-06-01')")
 
@@ -44,6 +45,8 @@ def main() -> None:
     ).fetchone()
     assert annual_defaults == ("TIDAK_DIKETAHUI", "UNKNOWN")
     assert dividend_default == ("UNKNOWN",)
+    bank_default = db.execute("SELECT metrics, basis_laporan, status_audit FROM fund_bank_metrics_quality WHERE kode='BBCA' AND tahun=2025").fetchone()
+    assert bank_default == ('{}', 'TIDAK_DIKETAHUI', 'UNKNOWN')
 
     try:
         db.execute("INSERT INTO fund_tahunan_quality (kode, tahun) VALUES ('XXXX', 2025)")
