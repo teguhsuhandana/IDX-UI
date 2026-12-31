@@ -27,7 +27,7 @@ const EMPTY_TEMPLATE = {
   reportSections:[]
  }
 };
-const SECTIONS = ['EXECUTIVE_SUMMARY','BUSINESS_MODEL','INDUSTRY_COMPETITION','ECONOMIC_MOAT','MANAGEMENT_GOVERNANCE','FINANCIAL_STATEMENTS','FINANCIAL_QUALITY','CAPITAL_ALLOCATION','DIVIDEND_ANALYSIS','RISK_RED_FLAGS','AUTOMATIC_DISQUALIFIER','SECTOR_ANALYSIS','VALUATION','FAIR_VALUE_RANGE','MARGIN_OF_SAFETY','SCENARIO_ANALYSIS','CATALYSTS','BEAR_CASE','BULL_CASE','PORTFOLIO_ROLE_SIZING_CONCENTRATION','SQP_ID_SCORE','FINAL_DECISION','SOURCE_REGISTER'];
+const SECTIONS = ['EXECUTIVE_SUMMARY','BUSINESS_ANALYSIS','ECONOMIC_MOAT','FINANCIAL_STRENGTH','CASH_FLOW_QUALITY','PROFITABILITY_VALUE_CREATION','MANAGEMENT_GOVERNANCE','INDUSTRY_COMPETITOR','DIVIDEND','LIQUIDITY','VALUATION','FAIR_VALUE_RANGE','MARGIN_OF_SAFETY','SENSITIVITY','RISK_RED_FLAGS','AUTOMATIC_DISQUALIFIER','CATALYST','BULL_BASE_BEAR_THESIS','INVALIDATION_POINT','PORTFOLIO_ROLE_SIZING_CONCENTRATION','SQP_ID_SCORE','FINAL_DECISION','NEXT_REVIEW_TRIGGER'];
 const money = (v:number|null|undefined) => v==null ? '—' : new Intl.NumberFormat('id-ID',{maximumFractionDigits:0}).format(v);
 function Panel({title,children,icon:Icon}:{title:string;children:React.ReactNode;icon:React.ElementType}) {
  return <section className="rounded-2xl border border-slate-800 bg-[#0b1220] p-4 shadow-lg shadow-black/10"><div className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-200"><Icon size={16} className="text-amber-400"/>{title}</div>{children}</section>;
@@ -45,6 +45,12 @@ export default function AnalisisV83(){
  const [activeTab,setActiveTab]=useState<'overview'|'report'|'history'>('overview');
  const [issuerData,setIssuerData]=useState<any>(null);
  const [issuerError,setIssuerError]=useState<string|null>(null);
+ const [guidedPrice,setGuidedPrice]=useState('');
+ const [guidedConfidence,setGuidedConfidence]=useState('MEDIUM');
+ const [guidedScores,setGuidedScores]=useState<Record<string,string>>({});
+ const [guidedRationale,setGuidedRationale]=useState('');
+ const [guidedEvidence,setGuidedEvidence]=useState('');
+
  async function loadIssuerData(code:string){setIssuerError(null);try{const r=await fetch('/api/fundamental?code='+encodeURIComponent(code));const j=await r.json();if(!r.ok)throw new Error(j.error||'Gagal memuat data');setIssuerData(j)}catch(e){setIssuerError(e instanceof Error?e.message:'Gagal memuat fundamental')}}
 
  const parsed=useMemo(()=>{try{return JSON.parse(raw)}catch{return null}},[raw]);
@@ -85,6 +91,14 @@ export default function AnalisisV83(){
     </Panel>
    </div>
    <div className="space-y-4">
+    <Panel title="Form riset terpandu — input tanpa JSON" icon={ClipboardList}>
+     <div className="grid grid-cols-2 gap-2"><label className="text-xs text-slate-400">Harga pasar<input type="number" value={guidedPrice} onChange={e=>setGuidedPrice(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-[#080e19] p-2 text-sm text-white" placeholder="Harga terakhir"/></label><label className="text-xs text-slate-400">Confidence<select value={guidedConfidence} onChange={e=>setGuidedConfidence(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-[#080e19] p-2 text-sm text-white"><option>HIGH</option><option>MEDIUM</option><option>LOW</option></select></label></div>
+     <div className="mt-3 grid grid-cols-2 gap-2">{[['businessQuality','Kualitas bisnis'],['economicMoat','Economic moat'],['financialStrength','Kekuatan keuangan'],['cashFlowQuality','Kualitas arus kas'],['profitabilityValueCreation','Penciptaan nilai'],['managementGovernance','Manajemen & tata kelola'],['valuationAttractiveness','Daya tarik valuasi'],['dividendSustainability','Keberlanjutan dividen'],['risk','Risiko'],['liquidityPortfolioFit','Likuiditas & portofolio']].map(([key,label])=><label key={key} className="text-xs text-slate-400">{label}<input type="number" min="0" max="100" value={guidedScores[key]||''} onChange={e=>setGuidedScores(v=>({...v,[key]:e.target.value}))} className="mt-1 w-full rounded-lg border border-slate-700 bg-[#080e19] p-2 text-sm text-white" placeholder="0–100"/></label>)}</div>
+     <label className="mt-3 block text-xs text-slate-400">Alasan penilaian<textarea value={guidedRationale} onChange={e=>setGuidedRationale(e.target.value)} className="mt-1 min-h-20 w-full rounded-lg border border-slate-700 bg-[#080e19] p-2 text-sm text-white" placeholder="Tuliskan alasan dan analisis pendukung skor."/></label>
+     <label className="mt-3 block text-xs text-slate-400">URL bukti primer<input value={guidedEvidence} onChange={e=>setGuidedEvidence(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-[#080e19] p-2 text-sm text-white" placeholder="URL laporan tahunan / laporan keuangan"/></label>
+     <button onClick={()=>{const dimensions=Object.fromEntries(Object.entries(guidedScores).reduce((a,[k,v])=>{a.push([k,{score:v===''?null:Number(v),rationale:guidedRationale,evidenceRefs:guidedEvidence.trim()?[guidedEvidence.trim()]:[]}]);return a},[] as any[]));const payload={analysis:{kode,asOf:new Date().toISOString().slice(0,10),marketPrice:Number(guidedPrice),confidence:guidedConfidence,dimensions,valuationMethods:[],disqualifiers:{asOf:new Date().toISOString().slice(0,10),auditorOpinion:{value:null,evidence:[]},goingConcern:{value:null,evidence:[]},officialFraudFinding:{value:null,evidence:[]},rightsIssues:null,forcedSuspension:{value:null,evidence:[]},debtDefault:{value:null,evidence:[]},dividends:null},reportSections:[]}};setRaw(JSON.stringify(payload,null,2));setShowInput(true)}} className="mt-3 w-full rounded-lg bg-slate-700 px-3 py-2 text-sm font-semibold text-white">Bangun input mesin dari form</button>
+     <p className="mt-2 text-[10px] text-slate-500">Form ini menyiapkan data skor. Valuasi dan status disqualifier tetap perlu bukti tersendiri; kolom kosong tidak dianggap lolos.</p>
+    </Panel>
     <Panel title="Jalankan analisis" icon={Play}>
      <label className="mb-1 block text-xs text-slate-400">Kode emiten</label><input value={kode} onChange={e=>setKode(e.target.value.toUpperCase())} className="mb-3 w-full rounded-lg border border-slate-700 bg-[#080e19] px-3 py-2 text-sm font-bold"/>
      <div className="rounded-xl border border-slate-800 bg-[#080e19] p-3"><div className="flex items-center justify-between"><span className="text-sm font-semibold">Payload analisis V8.3</span><span className={`text-[10px] ${parsed?'text-emerald-400':'text-rose-400'}`}>{parsed?'JSON VALID':'JSON ERROR'}</span></div><p className="mt-1 text-xs text-slate-500">Data mentah, skor, valuasi, disqualifier, dan bukti sumber.</p><button onClick={()=>setShowInput(!showInput)} className="mt-2 text-xs text-amber-400">{showInput?'Sembunyikan editor':'Buka editor JSON'}</button>{showInput&&<textarea value={raw} onChange={e=>setRaw(e.target.value)} spellCheck={false} className="mt-3 min-h-[340px] w-full rounded-lg border border-slate-700 bg-[#050912] p-3 font-mono text-[11px] leading-5 text-slate-300 outline-none focus:border-amber-500"/>}</div>
