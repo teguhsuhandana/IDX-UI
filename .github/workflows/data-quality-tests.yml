@@ -30,5 +30,7 @@ jobs:
         run: python tests/golden_bbca_test.py
       - name: Test IDX XBRL XML/ZIP parser
         run: python -m unittest discover -s tests -p 'test_*.py'
+      - name: Validate migration and seed runner syntax
+        run: node --check tools/apply_turso_migration.mjs && node --check tools/seed_bbca_bank_metrics.mjs
       - name: Compile data import tools
-        run: python -m py_compile update_fundamental.py tools/parse_idx_xbrl_instance.py tools/inspect_live_turso_schema.py
+        run: python -m py_compile update_fundamental.py tools/parse_idx_xbrl_instance.py tools/inspect_live_turso_schema.py tools/apply_turso_migration.py
