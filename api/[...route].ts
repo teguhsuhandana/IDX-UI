@@ -617,11 +617,39 @@ export default async function handler(req: any, res: any) {
         let dividen: any[] = []
         try {
           tahunan = (await db.execute({ sql: 'SELECT * FROM fund_tahunan WHERE kode = ? ORDER BY tahun ASC', args: [code] })).rows as any[]
-        } catch { tahunan = [] }
-        try {
           dividen = (await db.execute({ sql: 'SELECT tanggal, jumlah FROM fund_dividen WHERE kode = ? ORDER BY tanggal ASC', args: [code] })).rows as any[]
-        } catch { dividen = [] }
-        const num = (v: any) => (v === null || v === undefined ? null : Number(v))
+        } catch (e) {
+          console.error('[api/fundamental] query gagal', code, e)
+          return res.status(503).json({ error: 'Data fundamental sementara tidak dapat dibaca. Silakan coba lagi.' })
+        }
+        const num = (v: any) => {
+          if (v === null || v === undefined) return null
+          const n = Number(v)
+          return Number.isFinite(n) ? n : null
+        }
+        let dataQuality: any[] = []
+        let qualityAvailable = false
+        try {
+          const qr = (await db.execute({
+            sql: 'SELECT kode, tahun, periode_akhir, mata_uang, skala, basis_laporan, status_audit, sumber_ref, line_item_map, validasi, diperbarui FROM fund_tahunan_quality WHERE kode = ? ORDER BY tahun ASC',
+            args: [code]
+          })).rows as any[]
+          qualityAvailable = true
+          dataQuality = qr.map((q: any) => ({
+            tahun: Number(q.tahun),
+            periodeAkhir: q.periode_akhir ?? null,
+            mataUang: q.mata_uang ?? null,
+            skala: num(q.skala),
+            basisLaporan: q.basis_laporan ?? 'TIDAK_DIKETAHUI',
+            statusAudit: q.status_audit ?? 'UNKNOWN',
+            sumberRef: q.sumber_ref ?? null,
+            lineItemMap: (() => { try { return JSON.parse(String(q.line_item_map || '{}')) } catch { return {} } })(),
+            validasi: (() => { try { return JSON.parse(String(q.validasi || '{}')) } catch { return {} } })(),
+            diperbarui: q.diperbarui ?? null
+          }))
+        } catch (e) {
+          console.warn('[api/fundamental] metadata lineage belum tersedia', code, e)
+        }
         let manual: any = null
         try {
           const mr = (await db.execute({ sql: 'SELECT g7, g7_catatan, roic, wacc, diperbarui FROM gerbang_manual WHERE kode = ?', args: [code] })).rows as any[]
@@ -631,6 +659,8 @@ export default async function handler(req: any, res: any) {
         return res.status(200).json({
           manual,
           sumber: 'yfinance (sekunder, UNVERIFIED)',
+          dataQualityStatus: qualityAvailable ? 'METADATA_AVAILABLE' : 'LEGACY_UNVERIFIED',
+          dataQuality,
           tahunan: tahunan.map((r: any) => ({
             tahun: Number(r.tahun), pendapatan: num(r.pendapatan), laba_bersih: num(r.laba_bersih),
             ebit: num(r.ebit), dna: num(r.dna), ebitda: num(r.ebitda), cfo: num(r.cfo), capex: num(r.capex),
