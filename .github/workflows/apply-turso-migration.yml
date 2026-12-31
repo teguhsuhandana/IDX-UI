@@ -5,7 +5,7 @@ on:
       - 'phase2/fundamental-data-contract'
     paths:
       - 'migrations/20261231_fundamental_data_quality.sql'
-      - 'tools/apply_turso_migration.py'
+      - 'tools/apply_turso_migration.mjs'
       - '.github/workflows/apply-turso-migration.yml'
 jobs:
   apply:
