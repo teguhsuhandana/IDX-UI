@@ -96,6 +96,7 @@ def proses_satu(kode):
 
 
 def proses_batch(kodes):
+    stats = {"ok": 0, "skip": 0}
     tickers = [f"{k}.JK" for k in kodes]
     try:
         df = yf.download(tickers, period="max", interval="1mo", auto_adjust=False,
@@ -103,8 +104,11 @@ def proses_batch(kodes):
     except Exception as e:
         print(f"[BATCH GAGAL] {len(kodes)} emiten: {str(e)[:120]}. Dicoba satu per satu.")
         for k in kodes:
-            await_satu(k)
-        return
+            if await_satu(k):
+                stats["ok"] += 1
+            else:
+                stats["skip"] += 1
+        return stats
     bertingkat = isinstance(df.columns, pd.MultiIndex)
     for k in kodes:
         t = f"{k}.JK"
@@ -112,11 +116,14 @@ def proses_batch(kodes):
             baris = baris_dari_df(df, t, bertingkat)
             simpan(k, baris)
             catat_status(k, "ok")
+            stats["ok"] += 1
             print(f"[OK] {k} | bulan {len(baris)}")
         except Exception as e:
             status = klasifikasi(str(e))
             catat_status(k, status, str(e))
+            stats["skip"] += 1
             print(f"[{status.upper()}] {k}: {str(e)[:120]}")
+    return stats
 
 
 def await_satu(kode):
@@ -125,21 +132,33 @@ def await_satu(kode):
         simpan(kode, baris)
         catat_status(kode, "ok")
         print(f"[OK] {kode} | bulan {len(baris)} (satu per satu)")
+        return True
     except Exception as e:
         status = klasifikasi(str(e))
         catat_status(kode, status, str(e))
         print(f"[{status.upper()}] {kode}: {str(e)[:120]}")
+        return False
 
 
 def main():
     with open(SEED, newline="", encoding="utf-8") as f:
         kodes = [r["code"] for r in csv.DictReader(f)]
-    for i in range(0, len(kodes), UKURAN_BATCH):
-        proses_batch(kodes[i:i + UKURAN_BATCH])
-        time.sleep(JEDA_BATCH_DETIK)
-    rekap = client.execute("SELECT status, COUNT(*) FROM emiten_status GROUP BY status").rows
-    print("Rekap status:", {str(r[0]): int(r[1]) for r in rekap})
-    client.close()
+    if not kodes:
+        raise SystemExit("Updater harga bulanan gagal: daftar emiten kosong.")
+    total = {"ok": 0, "skip": 0}
+    try:
+        for i in range(0, len(kodes), UKURAN_BATCH):
+            batch_stats = proses_batch(kodes[i:i + UKURAN_BATCH])
+            total["ok"] += batch_stats["ok"]
+            total["skip"] += batch_stats["skip"]
+            time.sleep(JEDA_BATCH_DETIK)
+        rekap = client.execute("SELECT status, COUNT(*) FROM emiten_status GROUP BY status").rows
+        print("Rekap status database:", {str(r[0]): int(r[1]) for r in rekap})
+        print(f"REKAP HARGA BULANAN: TOTAL={len(kodes)} OK={total['ok']} SKIP={total['skip']}")
+        if total["ok"] == 0:
+            raise SystemExit("Updater harga bulanan gagal: tidak ada emiten berhasil diperbarui.")
+    finally:
+        client.close()
 
 
 if __name__ == "__main__":
