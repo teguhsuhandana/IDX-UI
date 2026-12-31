@@ -359,8 +359,8 @@ class YahooOfflineProcessSimulationTests(unittest.TestCase):
     def test_mock_yahoo_ticker_rejects_unmapped_year_without_writing(self):
         import datetime
         period = datetime.datetime(2025, 12, 31)
-        empty = FakeYahooFrame({}, columns=[period])
-        ticker = FakeYahooTicker(empty, empty, empty, FakeYahooDividendSeries([]))
+        unmapped = FakeYahooFrame({"Unmapped Yahoo Row": 1}, columns=[period])
+        ticker = FakeYahooTicker(unmapped, unmapped, unmapped, FakeYahooDividendSeries([]))
         with self.assertRaisesRegex(ValueError, "tidak ada tahun"):
             run_mocked_fundamental_process(ticker)
 
