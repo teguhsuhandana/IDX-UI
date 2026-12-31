@@ -162,8 +162,8 @@ class FundamentalUpdaterTests(unittest.TestCase):
             ebitda REAL, cfo REAL, capex REAL, ekuitas REAL, utang REAL, kas REAL, saham REAL,
             sumber TEXT, diambil TEXT, PRIMARY KEY(kode, tahun))""")
         sql = extract_fund_upsert("fund_tahunan")
-        old = ("ABCD", 2025, 1000, 100, 120, 20, 140, 90, -10, 500, 200, 50, 100, "yfinance", "old")
-        new = ("ABCD", 2025, None, None, None, None, None, None, None, None, None, None, None, "yfinance", "new")
+        old = ("ABCD", 2025, 1000, 100, 120, 20, 140, 90, -10, 500, 200, 50, 100, "old")
+        new = ("ABCD", 2025, None, None, None, None, None, None, None, None, None, None, None, "new")
         db.execute(sql, old)
         db.execute(sql, new)
         row = db.execute("SELECT pendapatan, laba_bersih, cfo, ekuitas, saham, diambil FROM fund_tahunan").fetchone()
@@ -176,8 +176,8 @@ class FundamentalUpdaterTests(unittest.TestCase):
             kode TEXT, tanggal TEXT, jumlah REAL, sumber TEXT, diambil TEXT,
             PRIMARY KEY(kode, tanggal))""")
         sql = extract_fund_upsert("fund_dividen")
-        db.execute(sql, ("ABCD", "2026-05-01", 25, "yfinance", "old"))
-        db.execute(sql, ("ABCD", "2026-05-01", None, "yfinance", "new"))
+        db.execute(sql, ("ABCD", "2026-05-01", 25, "old"))
+        db.execute(sql, ("ABCD", "2026-05-01", None, "new"))
         self.assertEqual(db.execute("SELECT jumlah FROM fund_dividen").fetchone()[0], 25)
 
 
