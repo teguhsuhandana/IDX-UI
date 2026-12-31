@@ -8,6 +8,6 @@ export type GovernanceEvidence={capitalAllocation:string;relatedParty:string;min
 export function validateGovernanceEvidence(p:GovernanceEvidence|null):{complete:boolean;missing:string[]}{
  const keys:(keyof GovernanceEvidence)[]=["capitalAllocation","relatedParty","minorityTreatment","insiderAlignment","governance","communication"];
  if(!p)return {complete:false,missing:[...keys,"sourceRefs"]};
- const missing=keys.filter(k=>!p[k].trim());if(!p.sourceRefs.length)missing.push("sourceRefs");
+ const missing=keys.filter(k=>{const v=p[k] as unknown;return typeof v!=="string"||!v.trim()});if(!p.sourceRefs.length)missing.push("sourceRefs");
  return {complete:missing.length===0,missing};
 }

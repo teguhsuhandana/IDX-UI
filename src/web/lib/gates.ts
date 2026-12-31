@@ -47,6 +47,8 @@ export function evaluasiGerbang(p: {
   tahunan: Tahunan[]; dividen: Dividen[]; harga: number | null; sbnPct: number; bank?: boolean; manual?: Manual | null
   /** False when source lineage/unit/reporting basis is incomplete; prevents financial pass/fail claims. */
   dataQualityComplete?: boolean
+  /** ROE bank yang sudah tervalidasi (dari fund_bank_metrics_quality). Dipakai untuk Q1 bank bila ada. */
+  bankRoePct?: number | null
 }): Hasil {
   const bank = !!p.bank
   const rows = urut(p.tahunan)
@@ -180,8 +182,8 @@ export function evaluasiGerbang(p: {
   const roeOtomatis = roeTahun.every(Number.isFinite) && roeTahun.length >= 1
     ? roeTahun.reduce((a, b) => a + b, 0) / roeTahun.length : null
   if (bank) {
-    const nilai = ok(mg?.roic) ? mg!.roic! : roeOtomatis
-    const sumber = ok(mg?.roic) ? 'input manual' : 'otomatis, rata-rata'
+    const nilai = ok(mg?.roic) ? mg!.roic! : ok(p.bankRoePct) ? p.bankRoePct! : roeOtomatis
+    const sumber = ok(mg?.roic) ? 'input manual' : ok(p.bankRoePct) ? 'laporan primer tervalidasi' : 'otomatis, rata-rata'
     if (!ok(nilai)) gerbang.push(g('Q1', 'ROE >= 15% (aturan bank)', 'BELUM BISA DIUJI', '', 'Butuh laba dan ekuitas tiap tahun'))
     else gerbang.push(g('Q1', 'ROE >= 15% (aturan bank)', nilai >= 15 ? 'LOLOS' : 'GAGAL', `ROE ${fmt(nilai)}% (${sumber})`, 'Pedoman V8.5 untuk bank'))
   } else {

@@ -28,4 +28,12 @@ const ddm = valuasiDdm({ tahunan: mk(8), dividen: div, harga: 1000 })
 uji('DDM valid untuk data sehat', ddm.valid)
 uji('DDM tanpa dividen tidak valid', !valuasiDdm({ tahunan: mk(8), dividen: [], harga: 1000 }).valid)
 uji('DDM Ke <= g tidak valid', !valuasiDdm({ tahunan: mk(8), dividen: div, harga: 1000, kePersen: 0.5 }).valid)
+// ROE bank tervalidasi harus dipakai Q1 bank (bug sebelumnya: nilai dibuang diam-diam)
+{
+  const bankHasil = evaluasiGerbang({ tahunan: mk(8), dividen: div, harga: 1000, sbnPct: 7.785, bank: true, bankRoePct: 24.6 })
+  const q1b = bankHasil.gerbang.find((g) => g.id === 'Q1')!
+  uji('bank: ROE tervalidasi 24,6% dipakai Q1 (LOLOS)', q1b.status === 'LOLOS' && q1b.nilai.includes('laporan primer'), `(${q1b.nilai})`)
+  const bankGagal = evaluasiGerbang({ tahunan: mk(8), dividen: div, harga: 1000, sbnPct: 7.785, bank: true, bankRoePct: 12 })
+  uji('bank: ROE tervalidasi 12% -> GAGAL', bankGagal.gerbang.find((g) => g.id === 'Q1')!.status === 'GAGAL')
+}
 laporkan('Mesin gerbang')

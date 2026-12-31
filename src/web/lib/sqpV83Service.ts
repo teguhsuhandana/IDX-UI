@@ -1,10 +1,10 @@
-import { evaluateDisqualifiers, type DisqualifierInput } from "./disqualifiers.ts";
-import { calculateSqpV83, type SqpScoreInput, type Confidence } from "./scoringV83.ts";
-import { blendFairValue, type MethodRange } from "./valuationV83.ts";
-import { decideSqpV83 } from "./decisionV83.ts";
-import { REQUIRED_REPORT_SECTIONS, validateSqpReport, type ReportSection, type ReportItem } from "./reportV83.ts";
-import { assessPortfolioFit, type HoldingInput } from "./portfolioFitV83.ts";
-import { validateRiskRegister, type RiskItem } from "./riskGovernanceV83.ts";
+import { evaluateDisqualifiers, type DisqualifierInput } from "./disqualifiers";
+import { calculateSqpV83, type SqpScoreInput, type Confidence } from "./scoringV83";
+import { blendFairValue, type MethodRange } from "./valuationV83";
+import { decideSqpV83 } from "./decisionV83";
+import { REQUIRED_REPORT_SECTIONS, validateSqpReport, type ReportSection, type ReportItem } from "./reportV83";
+import { assessPortfolioFit, type HoldingInput } from "./portfolioFitV83";
+import { validateRiskRegister, type RiskItem } from "./riskGovernanceV83";
 
 export type SqpV83AnalysisInput = {
  kode:string; asOf:string; marketPrice:number; confidence:Confidence|null;
