@@ -8,14 +8,15 @@ SOURCE = pathlib.Path("update_saham.py").read_text(encoding="utf-8")
 TREE = ast.parse(SOURCE)
 NODES = [
     node for node in TREE.body
-    if isinstance(node, ast.FunctionDef) and node.name in {"finite_float", "optional_finite_float", "safe_ratio"}
+    if isinstance(node, ast.FunctionDef) and node.name in {"finite_float", "optional_finite_float", "safe_ratio", "div_months_json"}
 ]
 MODULE = ast.Module(body=NODES, type_ignores=[])
-NAMESPACE = {"math": math}
+NAMESPACE = {"math": math, "json": __import__("json")}
 exec(compile(MODULE, "update_saham.py", "exec"), NAMESPACE)
 finite_float = NAMESPACE["finite_float"]
 safe_ratio = NAMESPACE["safe_ratio"]
 optional_finite_float = NAMESPACE["optional_finite_float"]
+div_months_json = NAMESPACE["div_months_json"]
 
 
 class FiniteFloatTests(unittest.TestCase):
@@ -53,6 +54,10 @@ class FiniteFloatTests(unittest.TestCase):
     def test_safe_ratio_handles_invalid_inputs(self):
         self.assertEqual(safe_ratio(float("nan"), 2, 5), 5)
         self.assertEqual(safe_ratio(10, None, 7), 7)
+
+    def test_missing_dividend_months_bind_sql_null(self):
+        self.assertIsNone(div_months_json(None))
+        self.assertEqual(div_months_json([1, 7]), "[1, 7]")
 
 
 def extract_upsert_sql(table_name):
