@@ -18,12 +18,11 @@ Establish the exact repository and deployment target before any application code
 
 ## Vercel access and deployment verification
 - Vercel team discovery returned team `BANAFSHA` (slug `banafsha`, plan Hobby).
-- The connected team currently exposes one linked Git project: `banafsha-learning-adventure`, linked to `teguhsuhandana/banafsha-learning-adventure`.
-- Listing accessible Vercel projects returned only `banafsha-learning-adventure`.
-- Searching for `idx-ui` returned no projects.
-- Looking up the repository deployment through the connected Vercel integration returned no linked Vercel project for `teguhsuhandana/IDX-UI`.
-- Therefore the production deployment URL/project previously associated with IDX-UI cannot currently be verified through the connected Vercel account context.
-- This is an access/scope verification blocker, not evidence that the live website is down or that the repository build is failing.
+- The connected team context identifies BANAFSHA (`team_K4l1O8fFZc58jce1cpHCy42Z`) but its Git-linked project listing exposes only `banafsha-learning-adventure`.
+- User-provided Vercel dashboard screenshot at `vercel.com/banafsha/idx-ui` explicitly shows project `idx-ui`, team BANAFSHA, production deployment status `Ready`, deployment URL `idx-6mde68329-banafsha.vercel.app`, and production domain `idx-ui-one.vercel.app`.
+- The screenshot shows source branch `main` and commit prefix `643dd74`, matching repository main HEAD `643dd744cf4816d9e8ba67a465e6e65bf2c92269` exactly.
+- Vercel connector calls `get_project(idOrName=idx-ui)` with both team slug and team ID returned `404 Project not found`; `open_deployments` by full SHA also returned no deployment. This conflicts with the direct dashboard screenshot and is treated as a connector visibility/scope limitation, not as evidence the project or deployment is absent.
+- Deployment identity and deployed commit are therefore confirmed by the screenshot, while API-accessible project metadata and build logs remain unavailable through the current connector.
 - No Vercel project settings, environment variables, secrets, deployment configuration, or production resources were changed.
 
 ## Current build configuration read from main
@@ -48,20 +47,21 @@ Establish the exact repository and deployment target before any application code
 - No clean dependency install.
 - No `vite build` or TypeScript compiler run.
 - No browser, route, mobile, accessibility, API, authentication, or database runtime tests.
-- No production URL HTTP check.
+- No independent production URL HTTP check.
 - No production database read/write test.
 - No XBRL parser execution or import.
 
 ## Findings and blockers
-1. Vercel integration scope currently does not expose the IDX-UI project. Deployment identity, deployed commit, build result and production environment cannot be confirmed.
+1. Production deployment identity and commit are confirmed from the dashboard screenshot, but Vercel API project metadata/build logs are not accessible through the current connector scope.
 2. No local repository checkout/build runner is available through the current GitHub read tools; reading source files is not equivalent to running a build.
 3. The API client stores the admin write key in localStorage. This needs a security and operational review, including whether the server validates it safely; do not print or retrieve any secret.
 4. The active API contains a second copy of SQP-ID gate evaluation logic. Its parity with `src/web/lib/gates.ts` must be tested before any formula change.
-5. The repository is a fork. Confirming which Vercel project/domain deploys this fork is essential before making application changes.
+5. The repository is a fork. The screenshot confirms the `idx-ui` Vercel project deploys the expected `main` commit, but project-level settings still require accessible metadata before they can be audited.
 
 ## Exit criteria for Phase 1
-- Exact Vercel project and production domain are accessible in the connected Vercel account context.
-- Deployed production commit is known and compared with repository main.
+- Vercel project and production domain are confirmed from the dashboard screenshot.
+- Deployed production commit is confirmed to match repository main.
+- Project-level metadata/build logs are accessible for independent verification.
 - A clean build and TypeScript check have been executed on the intended commit in a safe environment.
 
 Until these criteria are met, do not merge audit work to main, change production data, or deploy.
