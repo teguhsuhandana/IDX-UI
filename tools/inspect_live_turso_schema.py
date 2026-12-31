@@ -62,7 +62,16 @@ try:
     source_distribution=[dict(zip(["source","rows","issuers"],list(x))) for x in rows("SELECT COALESCE(sumber,'UNKNOWN') AS source, COUNT(*) AS rows, COUNT(DISTINCT kode) AS issuers FROM fund_tahunan GROUP BY sumber ORDER BY COUNT(*) DESC")]
 except Exception as exc:
     source_distribution=[{"query_error":type(exc).__name__}]
-print(json.dumps({"tables":result,"checks":checks,"coverage":coverage,"annual_source_distribution":source_distribution},indent=2,ensure_ascii=False))
+annual_year_counts=[]
+four_year_coverage={}
+try:
+    annual_year_counts=[dict(zip(["year","rows","issuers"],list(x))) for x in rows("SELECT tahun, COUNT(*) AS rows, COUNT(DISTINCT kode) AS issuers FROM fund_tahunan GROUP BY tahun ORDER BY tahun")]
+    x=rows("SELECT COUNT(*) FROM (SELECT kode FROM fund_tahunan WHERE tahun BETWEEN 2022 AND 2025 GROUP BY kode HAVING COUNT(DISTINCT tahun)=4)")
+    four_year_coverage={"window":"2022-2025","issuers_with_all_four_years":x[0][0]}
+except Exception as exc:
+    four_year_coverage={"query_error":type(exc).__name__}
+
+print(json.dumps({"tables":result,"checks":checks,"coverage":coverage ,"annual_source_distribution":source_distribution,"annual_year_counts":annual_year_counts,"four_year_coverage":four_year_coverage},indent=2,ensure_ascii=False))
 client.close()
 if not all(checks[k] for k in ["fund_tahunan_composite_unique","fund_dividen_composite_unique"]):
     sys.exit(2)
