@@ -46,6 +46,8 @@ checks["annual_quality_parent_exists"]=result["fund_tahunan_quality"]["exists"]
 checks["dividend_quality_parent_exists"]=result["fund_dividen_quality"]["exists"]
 checks["bank_quality_parent_exists"]=result["fund_bank_metrics_quality"]["exists"]
 checks["history_table_exists"]=result["sqp_v83_analysis_history"]["exists"]
+checks["quality_tables_exist"]=all(result[n]["exists"] for n in ["fund_tahunan_quality","fund_dividen_quality","fund_bank_metrics_quality"])
+checks["quality_foreign_keys_match"]=all(any(x["table"]==parent and x["from"]==col and x["to"]==col for x in result[child]["foreign_keys"]) for child,parent,col in [("fund_tahunan_quality","fund_tahunan","kode"),("fund_tahunan_quality","fund_tahunan","tahun"),("fund_dividen_quality","fund_dividen","kode"),("fund_dividen_quality","fund_dividen","tanggal"),("fund_bank_metrics_quality","fund_tahunan","kode"),("fund_bank_metrics_quality","fund_tahunan","tahun")])
 coverage={}
 for table,query,fields in [
  ("stock_screener","SELECT COUNT(*) AS rows FROM stock_screener",["rows"]),
@@ -73,5 +75,5 @@ except Exception as exc:
 
 print(json.dumps({"tables":result,"checks":checks,"coverage":coverage ,"annual_source_distribution":source_distribution,"annual_year_counts":annual_year_counts,"four_year_coverage":four_year_coverage},indent=2,ensure_ascii=False))
 client.close()
-if not all(checks[k] for k in ["fund_tahunan_composite_unique","fund_dividen_composite_unique"]):
+if not all(checks[k] for k in ["fund_tahunan_composite_unique","fund_dividen_composite_unique","quality_tables_exist","history_table_exists","quality_foreign_keys_match"]):
     sys.exit(2)
