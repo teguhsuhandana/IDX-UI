@@ -76,3 +76,14 @@ Score each dimension 0–100 using the V8.3 rubric. Final score is the weighted 
 ## Scope of this audit
 
 This is a source-code traceability audit, not proof that the methodology has been implemented or validated. PR #2 remains draft/unmerged. The migration is not applied to a live database. No production data or production deployment was changed.
+
+## Integrasi aplikasi dan pemeriksaan database (31 Des 2026)
+
+- `src/web/lib/sqpV83Service.ts` mengorkestrasi Automatic Disqualifier, scoring, valuation blending, decision guard, portfolio fit, risk register dan report assembly.
+- API `POST /api/sqp-v83/analysis` menjalankan evaluasi dan menyimpan snapshot input/output; `GET /api/sqp-v83/history?code=...` membaca histori. Keduanya dilindungi ADMIN_KEY. Tabel histori disediakan pada migration, belum diterapkan.
+- UI workbench `/sqp-id-v83` tersedia di branch, ditautkan dari detail emiten, Cek Saham, dan Penyaring Gerbang. Workbench menerima payload JSON terstruktur; template default sengaja incomplete agar tidak menghasilkan rekomendasi tanpa bukti.
+- Report assembly mengisi bagian Executive Summary, Valuation, Fair Value Range, MOS, Automatic Disqualifier, Score, Final Decision, Portfolio Fit, dan Risk dari hasil engine. Bagian narasi/riset lainnya tetap memerlukan evidence dan input analyst; validator mengunci kelengkapan 23 bagian.
+- Parser `tools/parse_idx_xbrl_instance.py` dapat membaca XBRL XML/ZIP dan mengekstrak facts, contexts, units, dimensions, decimals dan provenance file. Fixture test diberi label synthetic, bukan data resmi BBCA. Fact mapping dan reconciliation BBCA masih menunggu instance ZIP resmi.
+- Read-only audit Turso berhasil dijalankan melalui GitHub Actions. Live schema: `fund_tahunan` memiliki PK `(kode,tahun)` dan `fund_dividen` memiliki PK `(kode,tanggal)`, sesuai composite FK migration. Tiga lineage tables dan history table belum ada.
+- Live coverage snapshot: `stock_screener` 917 baris; `fund_tahunan` 3.019 baris / 652 emiten (2021–2026), seluruhnya bersumber `yfinance`; `fund_dividen` 5.212 baris / 476 emiten. Ini coverage database, bukan hasil validasi laporan primer.
+- Migration compatible pada level key references terhadap live schema yang diperiksa. Belum diterapkan; sebelum apply tetap perlu verifikasi coverage 4 tahun, FK enforcement aktual Turso, dan backup/rollback plan.
