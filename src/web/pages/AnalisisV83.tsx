@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { adminRead, adminWrite } from '../lib/api';
 import { Card, ErrorBox } from '../components/ui';
 
@@ -24,12 +25,13 @@ const TEMPLATE={
  }
 };
 export default function AnalisisV83(){
- const [raw,setRaw]=useState(JSON.stringify(TEMPLATE,null,2));
+ const [searchParams]=useSearchParams();
+ const [raw,setRaw]=useState(()=>JSON.stringify({...TEMPLATE,analysis:{...TEMPLATE.analysis,kode:(searchParams.get("code")||"BBCA").toUpperCase()}},null,2));
  const [result,setResult]=useState<Result|null>(null);
  const [history,setHistory]=useState<any[]>([]);
  const [error,setError]=useState<string|null>(null);
  const [busy,setBusy]=useState(false);
- const [kode,setKode]=useState("BBCA");
+ const [kode,setKode]=useState((searchParams.get("code")||"BBCA").toUpperCase());
  async function loadHistory(code=kode){try{const j=await adminRead<{data:any[]}>('/api/sqp-v83/history?code='+encodeURIComponent(code));setHistory(j.data||[]);}catch(e){setError(e instanceof Error?e.message:'Gagal membaca histori');}}
  async function submit(){setBusy(true);setError(null);setResult(null);try{const payload=JSON.parse(raw);const j=await adminWrite<{ok:boolean;result:Result}>('POST','/api/sqp-v83/analysis',payload);setResult(j.result);setKode(j.result.kode);await loadHistory(j.result.kode);}catch(e){setError(e instanceof Error?e.message:'Input tidak valid');}finally{setBusy(false);}}
  return <div className="space-y-5">
