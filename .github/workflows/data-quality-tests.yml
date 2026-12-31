@@ -28,5 +28,7 @@ jobs:
         run: python tests/migration_smoke.py
       - name: Test official-report golden fixture
         run: python tests/golden_bbca_test.py
-      - name: Compile fundamental updater
-        run: python -m py_compile update_fundamental.py
+      - name: Test IDX XBRL XML/ZIP parser
+        run: python -m unittest discover -s tests -p 'test_*.py'
+      - name: Compile data import tools
+        run: python -m py_compile update_fundamental.py tools/parse_idx_xbrl_instance.py tools/inspect_live_turso_schema.py
