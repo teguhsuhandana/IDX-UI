@@ -7,13 +7,14 @@ SOURCE = pathlib.Path("update_saham.py").read_text(encoding="utf-8")
 TREE = ast.parse(SOURCE)
 NODES = [
     node for node in TREE.body
-    if isinstance(node, ast.FunctionDef) and node.name in {"finite_float", "safe_ratio"}
+    if isinstance(node, ast.FunctionDef) and node.name in {"finite_float", "optional_finite_float", "safe_ratio"}
 ]
 MODULE = ast.Module(body=NODES, type_ignores=[])
 NAMESPACE = {"math": math}
 exec(compile(MODULE, "update_saham.py", "exec"), NAMESPACE)
 finite_float = NAMESPACE["finite_float"]
 safe_ratio = NAMESPACE["safe_ratio"]
+optional_finite_float = NAMESPACE["optional_finite_float"]
 
 
 class FiniteFloatTests(unittest.TestCase):
@@ -36,6 +37,12 @@ class FiniteFloatTests(unittest.TestCase):
 
     def test_overflow_uses_default(self):
         self.assertEqual(finite_float(10**10000, 9), 9)
+
+    def test_optional_values_preserve_missing_as_none(self):
+        self.assertEqual(optional_finite_float(12.5), 12.5)
+        self.assertIsNone(optional_finite_float(None))
+        self.assertIsNone(optional_finite_float(float("nan")))
+        self.assertIsNone(optional_finite_float(float("inf")))
 
     def test_safe_ratio_handles_zero_and_overflow(self):
         self.assertEqual(safe_ratio(10, 0), 0.0)
