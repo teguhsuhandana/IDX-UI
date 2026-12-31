@@ -7,4 +7,4 @@ test("missing evidence or invalid weights blocks fair value",()=>{const r=blendF
 test("eligible weights must sum to 100%",()=>{const r=blendFairValue([{...methods[0]!,weight:.7}],80);assert.equal(r.status,"INCOMPLETE")});
 test("bank justified PBV rejects CoE <= growth",()=>assert.equal(justifiedBankPbv(15,10,10).valid,false));
 test("bank PBV formula is ROE-CoE-growth linked",()=>{const r=justifiedBankPbv(18,12,5);assert.equal(r.valid,true);assert.equal(r.pbv,13/7)});
-test("bank range rejects unordered scenarios",()=>{const r=bankFairValueRange({bvps:100,bear:{roe:10,coe:13,growth:4},base:{roe:15,coe:12,growth:5},bull:{roe:20,coe:11,growth:6}});assert.equal(r.valid,false)});
+test("bank range rejects unordered scenarios",()=>{const r=bankFairValueRange({bvps:100,bear:{roe:20,coe:11,growth:5},base:{roe:15,coe:12,growth:5},bull:{roe:10,coe:13,growth:4}});assert.equal(r.valid,false)});
