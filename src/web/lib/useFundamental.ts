@@ -26,6 +26,7 @@ export interface FundamentalDividendQualityRow {
 export interface BankMetricsQualityRow {
   tahun: number
   metrics: Record<string, number | null>
+  lineItemMap: Record<string, string | null>
   sumberRef: string | null
   basisLaporan: string
   statusAudit: string
@@ -114,6 +115,7 @@ function validateResponse(j: any): FundamentalResponse {
     dividendQuality,
     bankMetricsQuality: Array.isArray(j.bankMetricsQuality) ? j.bankMetricsQuality.map((q: any) => ({
       tahun: Number(q.tahun), metrics: q.metrics && typeof q.metrics === 'object' ? q.metrics : {},
+      lineItemMap: q.lineItemMap && typeof q.lineItemMap === 'object' ? q.lineItemMap : {},
       sumberRef: q.sumberRef ?? null, basisLaporan: String(q.basisLaporan ?? 'TIDAK_DIKETAHUI'),
       statusAudit: String(q.statusAudit ?? 'UNKNOWN'), validasi: q.validasi && typeof q.validasi === 'object' ? q.validasi : {},
       diperbarui: q.diperbarui ?? null
@@ -174,7 +176,7 @@ export function hasCompleteFundamentalLineage(data: FundamentalResponse | null, 
       const q = bankByYear.get(row.tahun)
       return !!q && !!q.sumberRef && q.basisLaporan !== 'TIDAK_DIKETAHUI'
         && ['AUDITED', 'UNAUDITED'].includes(q.statusAudit)
-        && requiredBankMetrics.every((field) => Number.isFinite(Number(q.metrics[field])) && q.validasi[field] === 'OK')
+        && requiredBankMetrics.every((field) => q.metrics[field] !== null && Number.isFinite(Number(q.metrics[field])) && !!q.lineItemMap[field] && q.validasi[field] === 'OK')
     })
     if (!bankComplete) return false
   }
@@ -193,5 +195,5 @@ export function getLatestBankRoe(data: FundamentalResponse | null): number | nul
   if (!Number.isFinite(latestYear)) return null
   const row = data.bankMetricsQuality.find((item) => item.tahun === latestYear)
   const value = Number(row?.metrics.roe_pct)
-  return row?.validasi.roe_pct === 'OK' && Number.isFinite(value) ? value : null
+  return row?.validasi.roe_pct === 'OK' && !!row.lineItemMap.roe_pct && Number.isFinite(value) ? value : null
 }
