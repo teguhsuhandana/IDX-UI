@@ -51,7 +51,7 @@ export default function DetailSaham() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Link to={`/saham/sektoral/${encodeURIComponent(s.sector)}`} className="text-xs text-amber-400 hover:underline">← {s.sector}</Link>
+          <div className="flex flex-wrap gap-3"><Link to={`/saham/sektoral/${encodeURIComponent(s.sector)}`} className="text-xs text-amber-400 hover:underline">← {s.sector}</Link><Link to={`/sqp-id-v83?code=${s.code}`} className="text-xs text-amber-400 hover:underline">Buka analisis SQP-ID V8.3 →</Link></div>
           <h1 className="mt-2 text-2xl font-bold text-white">{s.code} <span className="text-base font-normal text-slate-400">{s.name}</span></h1>
           <p className="text-sm text-slate-400">{s.industry} • Harga terakhir {rp(s.close)} {s.change !== 0 && <span className={s.change >= 0 ? 'text-emerald-400' : 'text-rose-400'}>({s.change >= 0 ? '+' : ''}{num(s.change, 0)})</span>}</p>
         </div>
