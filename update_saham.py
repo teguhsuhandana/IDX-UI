@@ -100,8 +100,8 @@ def update_all():
             prev_p = finite_float(hist["Close"].iloc[-2], close_p) if len(hist) > 1 else close_p
             eps = finite_float(info.get("trailingEps"))
             bvps = finite_float(info.get("bookValue"))
-            per = finite_float(info.get("trailingPE"), close_p / eps if eps > 0 else 0)
-            pbv = finite_float(info.get("priceToBook"), close_p / bvps if bvps > 0 else 0)
+            per = finite_float(info.get("trailingPE")) or (close_p / eps if eps > 0 else 0)
+            pbv = finite_float(info.get("priceToBook")) or (close_p / bvps if bvps > 0 else 0)
             roe = finite_float(info.get("returnOnEquity")) * 100
             roa = finite_float(info.get("returnOnAssets")) * 100
             npm = finite_float(info.get("profitMargins")) * 100
