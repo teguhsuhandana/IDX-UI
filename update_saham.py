@@ -7,6 +7,15 @@ import requests
 import yfinance as yf
 import libsql_client
 
+def finite_float(value, default=0.0):
+    """Normalize Yahoo Finance values before binding them to SQLite/Turso."""
+    try:
+        number = float(value)
+        return number if math.isfinite(number) else default
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
 TURSO_URL = os.environ["TURSO_DATABASE_URL"].replace("libsql://", "https://")
 TURSO_TOKEN = os.environ["TURSO_AUTH_TOKEN"]
 client = libsql_client.create_client_sync(url=TURSO_URL, auth_token=TURSO_TOKEN)
@@ -84,16 +93,19 @@ def update_all():
             if hist.empty:
                 continue
 
-            close_p = float(hist["Close"].iloc[-1])
-            prev_p = float(hist["Close"].iloc[-2]) if len(hist) > 1 else close_p
-            eps = float(info.get("trailingEps") or 0)
-            bvps = float(info.get("bookValue") or 0)
-            per = float(info.get("trailingPE") or (close_p / eps if eps > 0 else 0))
-            pbv = float(info.get("priceToBook") or (close_p / bvps if bvps > 0 else 0))
-            roe = float((info.get("returnOnEquity") or 0) * 100)
-            roa = float((info.get("returnOnAssets") or 0) * 100)
-            npm = float((info.get("profitMargins") or 0) * 100)
-            der = float(info.get("debtToEquity") or 0)
+            close_p = finite_float(hist["Close"].iloc[-1], float("nan"))
+            if not math.isfinite(close_p) or close_p <= 0:
+                print(f"[SKIP] {code}: harga penutupan tidak valid")
+                continue
+            prev_p = finite_float(hist["Close"].iloc[-2], close_p) if len(hist) > 1 else close_p
+            eps = finite_float(info.get("trailingEps"))
+            bvps = finite_float(info.get("bookValue"))
+            per = finite_float(info.get("trailingPE"), close_p / eps if eps > 0 else 0)
+            pbv = finite_float(info.get("priceToBook"), close_p / bvps if bvps > 0 else 0)
+            roe = finite_float(info.get("returnOnEquity")) * 100
+            roa = finite_float(info.get("returnOnAssets")) * 100
+            npm = finite_float(info.get("profitMargins")) * 100
+            der = finite_float(info.get("debtToEquity"))
 
             # Hitung DPS & Bulan Pembayaran Dividen 12 bulan terakhir
             divs = tk.dividends
@@ -103,10 +115,10 @@ def update_all():
                 one_yr_ago = datetime.datetime.now(divs.index.tz) - datetime.timedelta(days=370)
                 recent_divs = divs[divs.index >= one_yr_ago]
                 if not recent_divs.empty:
-                    dps = float(recent_divs.sum())
+                    dps = finite_float(recent_divs.sum())
                     div_months = sorted(list(set([int(d.month) for d in recent_divs.index])))
                 else:
-                    dps = float(divs.tail(1).sum())
+                    dps = finite_float(divs.tail(1).sum())
                     div_months = [int(divs.index[-1].month)]
 
             div_yield = (dps / close_p * 100) if close_p > 0 else 0.0
@@ -128,7 +140,9 @@ def update_all():
 
             def pct(days):
                 if len(hist) > days:
-                    old = float(hist["Close"].iloc[-days])
+                    old = finite_float(hist["Close"].iloc[-days], float("nan"))
+                    if not math.isfinite(old):
+                        return 0
                     return ((close_p - old) / old) * 100 if old else 0
                 return 0
 
@@ -151,7 +165,7 @@ def update_all():
                 """,
                 [
                     code, info.get("longName", code), info.get("industry", "Umum"),
-                    info.get("sector", "Lainnya"), float(info.get("marketCap") or 0),
+                    info.get("sector", "Lainnya"), finite_float(info.get("marketCap")),
                     per, pbv, roe, roa, npm, der, eps, bvps, dps, div_yield,
                     json.dumps(div_months), fair_value, entry_price, mos_pct,
                     pct(20), pct(130), pct(250), "Active"
@@ -169,9 +183,9 @@ def update_all():
                 """,
                 [
                     f"{code}_{today_ts}", today_ts, code, info.get("longName", code),
-                    float(hist["Open"].iloc[-1]), float(hist["High"].iloc[-1]),
-                    float(hist["Low"].iloc[-1]), close_p, close_p - prev_p,
-                    float(hist["Volume"].iloc[-1]), close_p * float(hist["Volume"].iloc[-1])
+                    finite_float(hist["Open"].iloc[-1]), finite_float(hist["High"].iloc[-1]),
+                    finite_float(hist["Low"].iloc[-1]), close_p, close_p - prev_p,
+                    finite_float(hist["Volume"].iloc[-1]), close_p * finite_float(hist["Volume"].iloc[-1])
                 ]
             )
             print(f"[OK] {code} | Harga: {close_p:,.0f} | Wajar: {fair_value:,.0f} | MoS: {mos_pct:.1f}%")
