@@ -1,22 +1,22 @@
 """
-Ambil data laporan tahunan dan riwayat dividen dari Yahoo Finance (sumber sekunder, UNVERIFIED).
-Nilai yang tidak ditemukan disimpan sebagai NULL. Tidak ada angka yang diisi dari perkiraan (P5).
-Jalankan lewat GitHub Actions (update_fundamental.yml).
+Ambil fundamental tahunan dan dividen dari Yahoo Finance (sumber sekunder, UNVERIFIED).
+Metadata yang tidak dibuktikan provider ditandai UNKNOWN; tidak ada angka/unit/basis yang ditebak.
+Tabel lineage harus dibuat lebih dahulu lewat migration 20261231_fundamental_data_quality.sql.
 """
 import os
 import csv
 import time
 import datetime
+import math
+import json
 import yfinance as yf
 import libsql_client
 
 TURSO_URL = os.environ["TURSO_DATABASE_URL"].replace("libsql://", "https://")
 TURSO_TOKEN = os.environ["TURSO_AUTH_TOKEN"]
 client = libsql_client.create_client_sync(url=TURSO_URL, auth_token=TURSO_TOKEN)
-
 SEED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "seed", "emiten_idx.csv")
 
-# Kandidat nama baris di Yahoo (nama berbeda antar emiten/versi). Pilih yang pertama ditemukan.
 BARIS = {
     "pendapatan": ["Total Revenue", "Operating Revenue"],
     "laba_bersih": ["Net Income Common Stockholders", "Net Income"],
@@ -31,69 +31,105 @@ BARIS = {
     "saham": ["Ordinary Shares Number", "Share Issued"],
 }
 
-client.execute("""
-CREATE TABLE IF NOT EXISTS fund_tahunan (
-  kode TEXT NOT NULL, tahun INTEGER NOT NULL,
-  pendapatan REAL, laba_bersih REAL, ebit REAL, dna REAL, ebitda REAL,
-  cfo REAL, capex REAL, ekuitas REAL, utang REAL, kas REAL, saham REAL,
-  sumber TEXT, diambil TEXT,
-  PRIMARY KEY (kode, tahun)
-)""")
-client.execute("""
-CREATE TABLE IF NOT EXISTS fund_dividen (
-  kode TEXT NOT NULL, tanggal TEXT NOT NULL, jumlah REAL,
-  sumber TEXT, diambil TEXT,
-  PRIMARY KEY (kode, tanggal)
-)""")
 
-
-def ambil(df, kandidat, kolom):
-    """Nilai baris pertama yang ditemukan pada kolom tahun kolom. None bila tidak ada.
-    Kolom tahun yang tidak ada di laporan ini (neraca/arus kas bisa beda tahun) dikosongkan, bukan membatalkan emiten."""
+def ambil_detail(df, kandidat, kolom):
+    """Return (finite value, exact provider row label). Never converts invalid data to zero."""
     if df is None or df.empty or kolom not in df.columns:
-        return None
+        return None, None
     for nama in kandidat:
         if nama in df.index:
-            v = df.loc[nama, kolom]
             try:
-                f = float(v)
-                return None if f != f else f  # buang NaN
-            except (TypeError, ValueError):
-                return None
-    return None
+                value = float(df.loc[nama, kolom])
+            except (TypeError, ValueError, OverflowError):
+                return None, nama
+            return (value if math.isfinite(value) else None), nama
+    return None, None
+
+
+def tanggal_periode(kolom):
+    try:
+        return kolom.date().isoformat()
+    except AttributeError:
+        try:
+            return datetime.datetime.fromisoformat(str(kolom)[:10]).date().isoformat()
+        except ValueError:
+            return None
+
+
+def cek_tabel_lineage():
+    required = {"fund_tahunan_quality", "fund_dividen_quality"}
+    rows = client.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name IN (?, ?)",
+        ["fund_tahunan_quality", "fund_dividen_quality"],
+    ).rows
+    found = {str(row["name"]) for row in rows}
+    missing = sorted(required - found)
+    if missing:
+        raise RuntimeError(
+            "Migration lineage belum diterapkan; tabel tidak ada: "
+            + ", ".join(missing)
+            + ". Import dibatalkan sebelum mengambil data."
+        )
 
 
 def proses(kode):
     tk = yf.Ticker(f"{kode}.JK")
     inc, bal, cf = tk.financials, tk.balance_sheet, tk.cashflow
-    diambil = datetime.datetime.utcnow().isoformat(timespec="seconds")
+    diambil = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     if inc is None or inc.empty:
         raise ValueError("laporan laba rugi kosong")
 
     tahun_ditulis = 0
     for kol in inc.columns:
-        tahun = int(getattr(kol, "year", str(kol)[:4]))
-        nilai = {
-            "pendapatan": ambil(inc, BARIS["pendapatan"], kol),
-            "laba_bersih": ambil(inc, BARIS["laba_bersih"], kol),
-            "ebit": ambil(inc, BARIS["ebit"], kol),
-            "dna": ambil(inc, BARIS["dna"], kol),
-            "ebitda": ambil(inc, BARIS["ebitda"], kol),
-            "cfo": ambil(cf, BARIS["cfo"], kol),
-            "capex": ambil(cf, BARIS["capex"], kol),
-            "ekuitas": ambil(bal, BARIS["ekuitas"], kol),
-            "utang": ambil(bal, BARIS["utang"], kol),
-            "kas": ambil(bal, BARIS["kas"], kol),
-            "saham": ambil(bal, BARIS["saham"], kol),
+        periode = tanggal_periode(kol)
+        if not periode:
+            print(f"[WARN] {kode}: tanggal periode tidak terbaca: {kol}")
+            continue
+        tahun = int(periode[:4])
+        detail = {
+            "pendapatan": ambil_detail(inc, BARIS["pendapatan"], kol),
+            "laba_bersih": ambil_detail(inc, BARIS["laba_bersih"], kol),
+            "ebit": ambil_detail(inc, BARIS["ebit"], kol),
+            "dna": ambil_detail(inc, BARIS["dna"], kol),
+            "ebitda": ambil_detail(inc, BARIS["ebitda"], kol),
+            "cfo": ambil_detail(cf, BARIS["cfo"], kol),
+            "capex": ambil_detail(cf, BARIS["capex"], kol),
+            "ekuitas": ambil_detail(bal, BARIS["ekuitas"], kol),
+            "utang": ambil_detail(bal, BARIS["utang"], kol),
+            "kas": ambil_detail(bal, BARIS["kas"], kol),
+            "saham": ambil_detail(bal, BARIS["saham"], kol),
         }
+        values = {key: pair[0] for key, pair in detail.items()}
+        labels = {key: pair[1] for key, pair in detail.items()}
+        validation = {
+            key: ("OK" if values[key] is not None and labels[key] else
+                  "INVALID_NUMBER" if labels[key] else "MISSING_SOURCE")
+            for key in detail
+        }
+
         client.execute(
             "INSERT INTO fund_tahunan (kode, tahun, pendapatan, laba_bersih, ebit, dna, ebitda, cfo, capex, ekuitas, utang, kas, saham, sumber, diambil) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'yfinance', ?) "
-            "ON CONFLICT(kode, tahun) DO UPDATE SET pendapatan=excluded.pendapatan, laba_bersih=excluded.laba_bersih, "
-            "ebit=excluded.ebit, dna=excluded.dna, ebitda=excluded.ebitda, cfo=excluded.cfo, capex=excluded.capex, "
-            "ekuitas=excluded.ekuitas, utang=excluded.utang, kas=excluded.kas, saham=excluded.saham, diambil=excluded.diambil",
-            [kode, tahun, nilai["pendapatan"], nilai["laba_bersih"], nilai["ebit"], nilai["dna"], nilai["ebitda"],
-             nilai["cfo"], nilai["capex"], nilai["ekuitas"], nilai["utang"], nilai["kas"], nilai["saham"], diambil],
+            "ON CONFLICT(kode, tahun) DO UPDATE SET "
+            "pendapatan=COALESCE(excluded.pendapatan, fund_tahunan.pendapatan), "
+            "laba_bersih=COALESCE(excluded.laba_bersih, fund_tahunan.laba_bersih), "
+            "ebit=COALESCE(excluded.ebit, fund_tahunan.ebit), dna=COALESCE(excluded.dna, fund_tahunan.dna), "
+            "ebitda=COALESCE(excluded.ebitda, fund_tahunan.ebitda), cfo=COALESCE(excluded.cfo, fund_tahunan.cfo), "
+            "capex=COALESCE(excluded.capex, fund_tahunan.capex), ekuitas=COALESCE(excluded.ekuitas, fund_tahunan.ekuitas), "
+            "utang=COALESCE(excluded.utang, fund_tahunan.utang), kas=COALESCE(excluded.kas, fund_tahunan.kas), "
+            "saham=COALESCE(excluded.saham, fund_tahunan.saham), diambil=excluded.diambil",
+            [kode, tahun, values["pendapatan"], values["laba_bersih"], values["ebit"], values["dna"], values["ebitda"],
+             values["cfo"], values["capex"], values["ekuitas"], values["utang"], values["kas"], values["saham"], diambil],
+        )
+        client.execute(
+            "INSERT INTO fund_tahunan_quality "
+            "(kode, tahun, periode_akhir, mata_uang, skala, basis_laporan, status_audit, sumber_ref, line_item_map, validasi, diperbarui) "
+            "VALUES (?, ?, ?, NULL, NULL, 'TIDAK_DIKETAHUI', 'UNKNOWN', ?, ?, ?, ?) "
+            "ON CONFLICT(kode, tahun) DO UPDATE SET "
+            "periode_akhir=excluded.periode_akhir, sumber_ref=excluded.sumber_ref, "
+            "line_item_map=excluded.line_item_map, validasi=excluded.validasi, diperbarui=excluded.diperbarui",
+            [kode, tahun, periode, f"yfinance:{kode}:{periode}",
+             json.dumps(labels, ensure_ascii=False), json.dumps(validation, ensure_ascii=False), diambil],
         )
         tahun_ditulis += 1
 
@@ -101,10 +137,23 @@ def proses(kode):
         dv = tk.dividends
         if dv is not None and not dv.empty:
             for tgl, jml in dv.items():
+                jumlah = float(jml)
+                if not math.isfinite(jumlah) or jumlah <= 0:
+                    continue
+                tanggal = tgl.strftime("%Y-%m-%d")
+                ref = f"yfinance:{kode}:dividend:{tanggal}"
                 client.execute(
                     "INSERT INTO fund_dividen (kode, tanggal, jumlah, sumber, diambil) VALUES (?, ?, ?, 'yfinance', ?) "
                     "ON CONFLICT(kode, tanggal) DO UPDATE SET jumlah=excluded.jumlah, diambil=excluded.diambil",
-                    [kode, tgl.strftime("%Y-%m-%d"), float(jml), diambil],
+                    [kode, tanggal, jumlah, diambil],
+                )
+                client.execute(
+                    "INSERT INTO fund_dividen_quality "
+                    "(kode, tanggal, adjustment_basis, corporate_action_ref, sumber_ref, validasi, diperbarui) "
+                    "VALUES (?, ?, 'UNKNOWN', NULL, ?, '{\"jumlah\":\"OK\"}', ?) "
+                    "ON CONFLICT(kode, tanggal) DO UPDATE SET "
+                    "sumber_ref=excluded.sumber_ref, validasi=excluded.validasi, diperbarui=excluded.diperbarui",
+                    [kode, tanggal, ref, diambil],
                 )
     except Exception as e:
         print(f"[WARN] {kode} dividen: {e}")
@@ -112,6 +161,7 @@ def proses(kode):
 
 
 def main():
+    cek_tabel_lineage()
     with open(SEED, newline="", encoding="utf-8") as f:
         kodes = [r["code"] for r in csv.DictReader(f)]
     ok = skip = 0
@@ -122,8 +172,8 @@ def main():
             print(f"[OK] {kode} | tahun {n}")
         except Exception as e:
             skip += 1
-            print(f"[SKIP] {kode}: {str(e)[:120]}")
-        time.sleep(1.0)  # jeda agar tidak membebani sumber
+            print(f"[SKIP] {kode}: {str(e)[:160]}")
+        time.sleep(1.0)
     print(f"Selesai. OK={ok} SKIP={skip}")
     client.close()
 
