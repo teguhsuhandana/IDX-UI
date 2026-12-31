@@ -30,7 +30,7 @@ export default function DetailSaham() {
     )
   }
 
-  const dataQualityComplete = hasCompleteFundamentalLineage(fund.data)
+  const dataQualityComplete = hasCompleteFundamentalLineage(fund.data, isBank(s.industry))
 
   const hasilGerbang = fund.data
     ? evaluasiGerbang({
