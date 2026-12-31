@@ -36,6 +36,7 @@ export default function PenyaringGerbang() {
   return (
     <div className="space-y-6">
       <Card title="Penyaring gerbang otomatis" sub={d.sumber}>
+        <div className="mb-3 text-right"><Link to="/sqp-id-v83" className="text-xs text-amber-400 hover:underline">Buka workbench SQP-ID V8.3 →</Link></div>
         <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
           <Stat label="Emiten diuji" value={String(d.ringkasan.diuji)} sub="Punya data laporan" />
           <Stat label="Jendela penuh (4 th)" value={String(d.ringkasan.jendelaPenuh)} sub="Syarat minimum untuk beli" />
