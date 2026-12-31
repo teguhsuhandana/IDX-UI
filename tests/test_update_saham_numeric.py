@@ -133,12 +133,15 @@ FUND_SOURCE = pathlib.Path("update_fundamental.py").read_text(encoding="utf-8")
 FUND_TREE = ast.parse(FUND_SOURCE)
 FUND_HELPERS = [
     node for node in FUND_TREE.body
-    if isinstance(node, ast.FunctionDef) and node.name in {"optional_finite_float", "has_usable_fundamental_data"}
+    if isinstance(node, ast.FunctionDef) and node.name in {"optional_finite_float", "has_usable_fundamental_data", "ambil"}
 ]
+FUND_BARIS = next(node for node in FUND_TREE.body if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "BARIS" for t in node.targets))
 FUND_NAMESPACE = {"math": math}
-exec(compile(ast.Module(body=FUND_HELPERS, type_ignores=[]), "update_fundamental.py", "exec"), FUND_NAMESPACE)
+exec(compile(ast.Module(body=[FUND_BARIS, *FUND_HELPERS], type_ignores=[]), "update_fundamental.py", "exec"), FUND_NAMESPACE)
 fund_optional_float = FUND_NAMESPACE["optional_finite_float"]
 has_usable_fundamental_data = FUND_NAMESPACE["has_usable_fundamental_data"]
+ambil_fundamental = FUND_NAMESPACE["ambil"]
+BARIS = FUND_NAMESPACE["BARIS"]
 
 
 def extract_fund_upsert(table_name):
@@ -208,6 +211,60 @@ class MonthlyPriceSafetyTests(unittest.TestCase):
         self.assertEqual(monthly_optional_float(125.5), 125.5)
         for value in (None, 0, -1, float("nan"), float("inf"), float("-inf"), "invalid", 10**10000):
             self.assertIsNone(monthly_optional_float(value))
+
+
+class FakeYahooFrame:
+    def __init__(self, rows):
+        self.rows = rows
+        self.empty = not bool(rows)
+        self.index = list(rows.keys())
+        self.columns = ["2025-12-31"]
+        self.loc = self
+
+    def __getitem__(self, key):
+        row, column = key
+        return self.rows[row]
+
+
+class YahooFundamentalMappingTests(unittest.TestCase):
+    def test_income_statement_aliases_map_to_expected_metrics(self):
+        frame = FakeYahooFrame({
+            "Total Revenue": 1200,
+            "Net Income Common Stockholders": 125,
+            "Operating Income": 180,
+            "Reconciled Depreciation": 35,
+            "EBITDA": 215,
+        })
+        self.assertEqual(ambil_fundamental(frame, BARIS["pendapatan"], "2025-12-31"), 1200)
+        self.assertEqual(ambil_fundamental(frame, BARIS["laba_bersih"], "2025-12-31"), 125)
+        self.assertEqual(ambil_fundamental(frame, BARIS["ebit"], "2025-12-31"), 180)
+        self.assertEqual(ambil_fundamental(frame, BARIS["dna"], "2025-12-31"), 35)
+        self.assertEqual(ambil_fundamental(frame, BARIS["ebitda"], "2025-12-31"), 215)
+
+    def test_cashflow_and_balance_sheet_aliases_map(self):
+        cashflow = FakeYahooFrame({
+            "Operating Cash Flow": 210,
+            "Capital Expenditure": -45,
+        })
+        balance = FakeYahooFrame({
+            "Stockholders Equity": 800,
+            "Total Debt": 250,
+            "Cash Cash Equivalents And Short Term Investments": 100,
+            "Ordinary Shares Number": 500,
+        })
+        self.assertEqual(ambil_fundamental(cashflow, BARIS["cfo"], "2025-12-31"), 210)
+        self.assertEqual(ambil_fundamental(cashflow, BARIS["capex"], "2025-12-31"), -45)
+        self.assertEqual(ambil_fundamental(balance, BARIS["ekuitas"], "2025-12-31"), 800)
+        self.assertEqual(ambil_fundamental(balance, BARIS["utang"], "2025-12-31"), 250)
+        self.assertEqual(ambil_fundamental(balance, BARIS["kas"], "2025-12-31"), 100)
+        self.assertEqual(ambil_fundamental(balance, BARIS["saham"], "2025-12-31"), 500)
+
+    def test_missing_or_non_finite_yahoo_rows_become_none(self):
+        frame = FakeYahooFrame({"Total Revenue": float("nan")})
+        self.assertIsNone(ambil_fundamental(frame, BARIS["pendapatan"], "2025-12-31"))
+        self.assertIsNone(ambil_fundamental(frame, ["Unknown Yahoo Row"], "2025-12-31"))
+        self.assertIsNone(ambil_fundamental(frame, BARIS["pendapatan"], "2024-12-31"))
+        self.assertIsNone(ambil_fundamental(None, BARIS["pendapatan"], "2025-12-31"))
 
 
 if __name__ == "__main__":
