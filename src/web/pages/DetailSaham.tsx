@@ -36,7 +36,7 @@ export default function DetailSaham() {
     ? evaluasiGerbang({
         tahunan: fund.data.tahunan, dividen: fund.data.dividen, harga: s.close,
         sbnPct: Number(sbn) || 0, bank: isBank(s.industry), manual: fund.data.manual,
-        dataQualityComplete
+        dataQualityComplete, bankRoePct: getLatestBankRoe(fund.data)
       })
     : null
   const dividenPerTahun = new Map<number, number>()
