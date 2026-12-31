@@ -14,11 +14,21 @@ export interface FundamentalQualityRow {
   diperbarui: string | null
 }
 
+export interface FundamentalDividendQualityRow {
+  tanggal: string
+  adjustmentBasis: string
+  corporateActionRef: string | null
+  sumberRef: string | null
+  validasi: Record<string, string>
+  diperbarui: string | null
+}
+
 export interface FundamentalResponse {
   tahunan: Tahunan[]
   dividen: Dividen[]
   manual: Manual | null
   dataQuality: FundamentalQualityRow[]
+  dividendQuality: FundamentalDividendQualityRow[]
   dataQualityStatus: 'METADATA_AVAILABLE' | 'LEGACY_UNVERIFIED'
 }
 
@@ -75,11 +85,22 @@ function validateResponse(j: any): FundamentalResponse {
         diperbarui: q.diperbarui ?? null
       }))
     : []
+  const dividendQuality: FundamentalDividendQualityRow[] = Array.isArray(j.dividendQuality)
+    ? j.dividendQuality.map((q: any) => ({
+        tanggal: String(q.tanggal ?? ''),
+        adjustmentBasis: String(q.adjustmentBasis ?? 'UNKNOWN'),
+        corporateActionRef: q.corporateActionRef ?? null,
+        sumberRef: q.sumberRef ?? null,
+        validasi: q.validasi && typeof q.validasi === 'object' ? q.validasi : {},
+        diperbarui: q.diperbarui ?? null
+      }))
+    : []
   return {
     tahunan,
     dividen,
     manual: j.manual ?? null,
     dataQuality,
+    dividendQuality,
     dataQualityStatus: j.dataQualityStatus === 'METADATA_AVAILABLE' ? 'METADATA_AVAILABLE' : 'LEGACY_UNVERIFIED'
   }
 }
