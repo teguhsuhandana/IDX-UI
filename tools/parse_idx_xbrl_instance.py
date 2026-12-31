@@ -48,7 +48,7 @@ def parse_instance_bytes(data: bytes, source_name: str) -> dict:
             continue
         if tag in {"context","unit","identifier","period","measure"}:
             continue
-        concept=node.attrib.get("name") if is_inline else node.tag[1:] if node.tag.startswith("{") else node.tag
+        concept=node.attrib.get("name") if is_inline else local(node.tag)
         context_ref=node.attrib.get("contextRef")
         text="".join(node.itertext()).strip()
         if is_inline:
