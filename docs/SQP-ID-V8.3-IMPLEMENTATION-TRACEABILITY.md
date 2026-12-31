@@ -1,0 +1,78 @@
+# SQP-ID V8.3 — Implementation Traceability & Gap Register
+
+Status: audit baseline for the next implementation phase. This document does not change scoring, thresholds, production data, or deployment.
+
+## Authority and version decision
+
+The canonical methodology is the user's `Pasted text.txt`, Section F: **SQP-ID Institutional V8.3 Final (F.0–F.31)**. V8.3 supersedes V8.1/V8.2. The repository currently contains components explicitly labelled V8.5. Those components are legacy/provisional implementation and must not be presented as a faithful V8.3 engine.
+
+The approved operational data window remains **4 fiscal years** (user decision recorded 30 Dec 2026). This is a documented operational deviation from any longer window in repository comments; it does not authorize changing V8.3 weights or rules.
+
+## Canonical V8.3 scoring contract
+
+| Dimension | Weight |
+|---|---:|
+| Business Quality | 12% |
+| Economic Moat | 8% |
+| Financial Strength | 15% |
+| Cash Flow Quality | 15% |
+| Profitability & Value Creation (ROIC/WACC/EVA) | 10% |
+| Management Quality & Governance | 10% |
+| Valuation Attractiveness | 10% |
+| Dividend Sustainability | 5% |
+| Risk | 10% |
+| Liquidity & Portfolio Fit | 5% |
+| **Total** | **100%** |
+
+Score each dimension 0–100 using the V8.3 rubric. Final score is the weighted sum. Confidence is separate from the score and determines minimum MOS: High 15%, Medium 25%, Low 35%+. Score bands: >80, 60–80, 40–60, and <40, subject to disqualifiers, MOS and the more-conservative decision rule.
+
+## Traceability against the current repository
+
+| V8.3 requirement | Current repository evidence | Status / required work |
+|---|---|---|
+| 10-dimension score with exact weights (F.3–F.4) | `src/server/services/Composite.ts` uses Value 40% / Quality 30% / Momentum 30%; `src/web/lib/sqp.ts` has a separate V8.5 decision helper | **NOT IMPLEMENTED**. Build a separate V8.3 score engine; do not reuse/relabel Composite as V8.3. |
+| Business quality (F.5) | No complete evidence-backed rubric across revenue quality, earnings quality, model, competitive position and runway | **GAP**. Define evidence inputs and score rubric. |
+| Economic moat (F.6) | No complete moat classification/scoring workflow | **GAP**. No moat / Narrow / Strong with durability and destruction evidence. |
+| Financial strength + minority interest (F.7) | Annual data fields exist; lineage work is on PR #2; minority-interest adjustment not shown as a complete engine | **PARTIAL**. Add liquidity, debt maturity/refinancing, CFO interest coverage, and parent/NCI bridge. |
+| Cash flow quality (F.8) | Existing gate has CFO/NI and FCF proxy; maintenance vs growth capex and working-capital bridge are absent | **PARTIAL**. Add CFO reconciliation, maintenance capex evidence and owner earnings. |
+| ROIC/WACC/EVA (F.9, F.9-A) | Existing gate estimates NOPAT using fixed 22% tax and invested capital proxy; `sqp.ts` uses SBN + fixed premium | **NOT V8.3-COMPLIANT**. Implement sourced risk-free, Indonesia ERP, beta, cost of equity, after-tax cost of debt, market/book weights, effective tax, invested capital and EVA. |
+| Management & governance (F.10) | Existing manual G7 field is not the complete V8.3 evidence rubric | **PARTIAL**. Add capital allocation, related parties, minority treatment, insider ownership, communication and governance evidence. |
+| Multi-method valuation (F.11–F.12) | DDM page and generic PER gates exist; no complete PER/PBV/DCF/dividend triangulation and blended Bear/Base/Bull valuation | **NOT IMPLEMENTED**. Build method eligibility, assumptions, scenario outputs, method weights and valuation audit. |
+| MOS and confidence (F.13–F.14) | MOS helper and confidence minimum helper exist in `sqp.ts`; confidence workflow and scenario sensitivity are incomplete | **PARTIAL**. Enforce MOS per Bear/Base/Bull and confidence; sensitivity for growth, WACC, terminal growth, margin and capex. |
+| Historical valuation / peers (F.15–F.16) | Not verified as complete in current code | **GAP**. Add history and comparable-company evidence with periods/sources. |
+| Liquidity screening (F.17) | No complete ADTV, spread and free-float assessment in V8.3 scoring | **GAP**. Keep thresholds qualitative unless the canonical brief or user approves numeric thresholds. |
+| Dividend sustainability (F.18) | Dividend history and DDM helpers exist; corporate-action adjustment and full earnings/cash coverage lineage are incomplete | **PARTIAL**. Preserve gross/net yield, tax as a dated assumption, payout investigation and corporate-action evidence. |
+| Risk scoring (F.19) | Existing risk/disqualifier checks do not implement full risk category, probability, impact, permanence and mitigation scoring | **GAP**. Build a traceable risk register. |
+| Automatic disqualifiers + recovery (F.20) | Existing G7/manual gates are not equivalent to the seven V8.3 disqualifiers and exact recovery windows | **NOT IMPLEMENTED**. Implement all seven exact conditions and recovery proof; disqualifier overrides all scores. |
+| Red flags / catalysts / thesis / invalidation (F.21–F.23) | No complete structured evidence workflow verified | **GAP**. Add risk findings, catalyst type, Bull/Base/Bear thesis and invalidation. |
+| Fair-value change audit and review cadence (F.24–F.25) | No complete persisted valuation-change audit / review-trigger workflow verified | **GAP**. Persist prior/current assumptions and next-review triggers. |
+| Decision matrix (F.26) | Existing V8.5 helper contains non-canonical Ember/IRR rules and BUY/STRONG BUY conditions | **NOT V8.3-COMPLIANT**. Replace with V8.3 score + MOS + disqualifier and conservative conflict resolution. |
+| Position sizing / concentration (F.27, F.27-A) | Portfolio concentration limits are documented in the user brief but no verified live portfolio-fit engine | **GAP**. Core/dividend 15–20%; cyclical/turnaround/special situation max ~10%; sector ~30–35%; 8–10 holdings. Treat as heuristic alarms, not auto-sell rules. |
+| Sector modules (F.28) | Bank-specific data contract has started on PR #2; property, pharma, plantation, commodity, consumer, retail, telecom, conglomerate and distribution/industrial-estate modules not complete | **PARTIAL**. Implement sector-specific metrics and method eligibility; insurance/multifinance remains an explicit known limitation in V8.3. |
+| Data integrity (F.29) | PR #2 adds annual/dividend/bank lineage contract and a BBCA FY2024 official-report fixture | **PARTIAL**. Still need official XBRL fact-level reconciliation, primary-source ingestion, restatement handling and issuer-wide coverage. |
+| Horizon / FCA (F.30) | Not verified as a structured workflow | **GAP**. Separate fundamental value from trading restrictions/liquidity and retain 5–10y horizon. |
+| Golden rules / output schema (F.31, G) | Some UI summaries exist; no complete 23-section report schema verified | **GAP**. Ensure every investment analysis emits required sections and FACT/ASSUMPTION/ESTIMATE/OPINION/RISK labels. |
+
+## Non-negotiable implementation controls
+
+1. Automatic Disqualifier Check must run before score or valuation-based decision. Recovery must be proven against the exact V8.3 conditions; no automatic restoration of an old score.
+2. Unknown or unreconciled data must result in `DATA TIDAK CUKUP` / `BELUM BISA DIUJI`, never a fabricated number or implicit pass.
+3. Keep bank valuation on PBV–ROE–Cost of Equity–growth. Do not apply generic industrial FCF/EBITDA/ROIC assumptions to banks.
+4. Keep valuation as Bear/Base/Bull ranges with method eligibility, weights, confidence, MOS and sensitivity. Do not expose a DDM-only output as final fair value.
+5. Do not invent numeric liquidity thresholds; V8.3 describes ADTV/spread/free float qualitatively.
+6. Preserve the approved 4-year data window as a separately documented user decision. Do not alter the canonical V8.3 100% weights.
+7. No live migration, bulk import, production database write, merge, or production deployment is authorized by this audit.
+
+## Recommended implementation sequence
+
+1. Freeze V8.3 as the only target scoring/decision specification and register the V8.5 code paths as legacy.
+2. Build and test the disqualifier engine and recovery state machine first.
+3. Build the 10-dimension evidence/scoring registry with exact weights and confidence handling.
+4. Complete financial strength, cash-flow, ROIC/WACC/EVA and sector-specific metric contracts.
+5. Build valuation adapters (PER, PBV, DCF, dividend) and Bear/Base/Bull blending, MOS and sensitivity.
+6. Build risk, liquidity, dividend sustainability, portfolio concentration, thesis and review/audit trails.
+7. Only after fixture coverage and live schema review, plan controlled migration and primary-source ingestion.
+
+## Scope of this audit
+
+This is a source-code traceability audit, not proof that the methodology has been implemented or validated. PR #2 remains draft/unmerged. The migration is not applied to a live database. No production data or production deployment was changed.
