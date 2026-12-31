@@ -127,11 +127,15 @@ def proses(kode):
         dv = tk.dividends
         if dv is not None and not dv.empty:
             for tgl, jml in dv.items():
+                jumlah = optional_finite_float(jml)
+                if jumlah is None or jumlah <= 0:
+                    print(f"[WARN] {kode} {tgl}: nilai dividen kosong/invalid, baris dilewati")
+                    continue
                 client.execute(
                     "INSERT INTO fund_dividen (kode, tanggal, jumlah, sumber, diambil) VALUES (?, ?, ?, 'yfinance', ?) "
                     "ON CONFLICT(kode, tanggal) DO UPDATE SET "
                     "jumlah=COALESCE(excluded.jumlah, fund_dividen.jumlah), diambil=excluded.diambil",
-                    [kode, tgl.strftime("%Y-%m-%d"), optional_finite_float(jml), diambil],
+                    [kode, tgl.strftime("%Y-%m-%d"), jumlah, diambil],
                 )
     except Exception as e:
         print(f"[WARN] {kode} dividen: {e}")
