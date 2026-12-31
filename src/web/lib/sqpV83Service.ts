@@ -4,7 +4,7 @@ import { blendFairValue, type MethodRange } from "./valuationV83.ts";
 import { decideSqpV83 } from "./decisionV83.ts";
 import { validateSqpReport, type ReportSection } from "./reportV83.ts";
 import { assessPortfolioFit, type HoldingInput } from "./portfolioFitV83.ts";
-import { assessRiskRegister, type RiskItem } from "./riskGovernanceV83.ts";
+import { validateRiskRegister, type RiskItem } from "./riskGovernanceV83.ts";
 
 export type SqpV83AnalysisInput = {
  kode:string; asOf:string; marketPrice:number; confidence:Confidence|null;
@@ -22,7 +22,7 @@ export function runSqpV83Analysis(input:SqpV83AnalysisInput){
  const decision=decideSqpV83({score,valuation,disqualifierOverall:disqualifier.overall,disqualifiers:disqualifier.results});
  const report=validateSqpReport(input.reportSections);
  const portfolio=input.portfolioHoldings?.length?assessPortfolioFit(input.portfolioHoldings):null;
- const riskRegister=input.risks?.length?assessRiskRegister(input.risks):null;
+ const riskRegister=input.risks?.length?validateRiskRegister(input.risks):null;
  const overallComplete=score.status==="COMPLETE"&&valuation.status==="COMPLETE"&&disqualifier.overall!=="DATA_TIDAK_CUKUP"&&report.complete;
  return {kode,asOf:input.asOf,methodology:"SQP-ID Institutional V8.3",status:overallComplete?"COMPLETE":"INCOMPLETE",disqualifier,score,valuation,decision,report,portfolio,riskRegister};
 }
