@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { evaluasiGerbang, isBank, type Status } from '../lib/gates'
 import { useDashboard } from '../lib/useDashboard'
-import { hasCompleteFundamentalLineage, useFundamental } from '../lib/useFundamental'
+import { getLatestBankRoe, hasCompleteFundamentalLineage, useFundamental } from '../lib/useFundamental'
 import { Card, Loading, ErrorBox, inputCls } from '../components/ui'
 import { rp } from '../lib/format'
 
@@ -27,7 +27,8 @@ export default function CekSaham() {
   const dataQualityComplete = hasCompleteFundamentalLineage(fund.data, isBank(emiten?.industry))
   const hasil = fund.data ? evaluasiGerbang({
     tahunan: fund.data.tahunan, dividen: fund.data.dividen, harga,
-    sbnPct: Number(sbn) || 0, bank: isBank(emiten?.industry), dataQualityComplete
+    sbnPct: Number(sbn) || 0, bank: isBank(emiten?.industry), dataQualityComplete,
+    bankRoePct: getLatestBankRoe(fund.data)
   }) : null
 
   return (
