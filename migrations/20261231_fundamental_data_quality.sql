@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS fund_bank_metrics_quality (
   kode TEXT NOT NULL,
   tahun INTEGER NOT NULL,
   metrics TEXT NOT NULL DEFAULT '{}',
+  line_item_map TEXT NOT NULL DEFAULT '{}',
   sumber_ref TEXT,
   basis_laporan TEXT NOT NULL DEFAULT 'TIDAK_DIKETAHUI',
   status_audit TEXT NOT NULL DEFAULT 'UNKNOWN',
