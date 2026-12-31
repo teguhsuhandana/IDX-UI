@@ -4,7 +4,7 @@ Harga penutupan bulanan dari Yahoo Finance (sekunder, belum diverifikasi), untuk
 - Setiap emiten dicatat statusnya di tabel emiten_status: ok, tanpa_data, gagal_sementara, gagal_lain.
 - Emiten 'tanpa_data' BELUM tentu delisted. Penandaan delisted dilakukan manual setelah dicek.
 """
-import os, csv, time
+import os, csv, time, math
 import pandas as pd
 import yfinance as yf
 import libsql_client
@@ -26,6 +26,15 @@ CREATE TABLE IF NOT EXISTS emiten_status (
   kode TEXT PRIMARY KEY, status TEXT NOT NULL, alasan TEXT, diperbarui TEXT)""")
 
 
+def optional_finite_float(value):
+    """Nilai harga harus finite dan positif; data rusak tidak boleh masuk DB."""
+    try:
+        number = float(value)
+        return number if math.isfinite(number) and number > 0 else None
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
 def klasifikasi(pesan: str) -> str:
     """Kelompokkan alasan kegagalan. Bukan keputusan delisted."""
     e = pesan.lower()
@@ -42,7 +51,11 @@ def baris_dari_df(df, ticker, bertingkat):
     if "Close" not in sub.columns:
         raise ValueError("riwayat kosong")
     close = sub["Close"].dropna()
-    baris = [(idx.strftime("%Y-%m"), float(v)) for idx, v in close.items() if float(v) > 0]
+    baris = []
+    for idx, value in close.items():
+        harga = optional_finite_float(value)
+        if harga is not None:
+            baris.append((idx.strftime("%Y-%m"), harga))
     if not baris:
         raise ValueError("riwayat kosong")
     return baris
@@ -72,7 +85,11 @@ def proses_satu(kode):
     df = yf.Ticker(f"{kode}.JK").history(period="max", interval="1mo", auto_adjust=False)
     if df is None or df.empty:
         raise ValueError("riwayat kosong")
-    baris = [(idx.strftime("%Y-%m"), float(v)) for idx, v in df["Close"].dropna().items() if float(v) > 0]
+    baris = []
+    for idx, value in df["Close"].dropna().items():
+        harga = optional_finite_float(value)
+        if harga is not None:
+            baris.append((idx.strftime("%Y-%m"), harga))
     if not baris:
         raise ValueError("riwayat kosong")
     return baris
