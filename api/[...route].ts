@@ -1,5 +1,6 @@
 import { createClient } from '@libsql/client'
 import { assessAnnualDataQuality, assessBankMetricsQuality } from '../src/web/lib/dataQuality.ts'
+import { runSqpV83Analysis } from '../src/web/lib/sqpV83Service.ts'
 // Mesin gerbang SQP-ID (salinan dari src/web/lib/gates.ts; dijaga sinkron). Disalin ke sini agar API berdiri sendiri.
 // Evaluator gerbang SQP-ID V8.5 dari data tahunan. Pure function: mudah diuji.
 // Data yang tidak tersedia = BELUM BISA DIUJI (P5). Tidak pernah diisi dari perkiraan.
@@ -477,6 +478,17 @@ export default async function handler(req: any, res: any) {
 
     // ----- BACA (publik) -----
     if (method === 'GET') {
+      if (path === '/api/sqp-v83/history') {
+        const code = (url.searchParams.get('code') || '').trim().toUpperCase()
+        if (!/^[A-Z]{3,5}$/.test(code)) return res.status(400).json({ error: 'Kode emiten tidak valid' })
+        try {
+          const rows = await db.execute({ sql: 'SELECT id, kode, as_of, status, score, decision, report_json, created_at FROM sqp_v83_analysis_history WHERE kode = ? ORDER BY created_at DESC LIMIT 30', args: [code] })
+          return res.status(200).json({ data: rows.rows.map((r: any) => ({ ...r, report: (() => { try { return JSON.parse(String(r.report_json || '{}')) } catch { return null } })() })) })
+        } catch (e) {
+          console.error('[api/sqp-v83/history] schema belum siap', e)
+          return res.status(503).json({ error: 'Tabel histori V8.3 belum tersedia. Migration perlu diterapkan setelah audit schema database.' })
+        }
+      }
       if (path === '/api/candidates') {
         return res.status(200).json({ data: await loadStocks() })
       }
@@ -846,6 +858,24 @@ export default async function handler(req: any, res: any) {
       return res.status(401).json({ error: 'Kunci admin salah atau belum diatur di server' })
     }
     const body = readBody(req)
+
+    if (path === '/api/sqp-v83/analysis' && method === 'POST') {
+      try {
+        const input = body?.analysis ?? body
+        const result = runSqpV83Analysis(input)
+        const id = newId('sqp83')
+        const createdAt = new Date().toISOString()
+        const score = result.score.score
+        await db.execute({
+          sql: 'INSERT INTO sqp_v83_analysis_history (id, kode, as_of, status, score, decision, input_json, report_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          args: [id, result.kode, result.asOf, result.status, score, result.decision.decision, JSON.stringify(input), JSON.stringify(result), createdAt]
+        })
+        return res.status(200).json({ ok: true, id, result })
+      } catch (e: any) {
+        console.error('[api/sqp-v83/analysis] gagal', e)
+        return res.status(400).json({ error: e?.message || 'Input analisis V8.3 tidak valid' })
+      }
+    }
 
     if (path === '/api/manual' && method === 'POST') {
       const kode = String(body.kode || '').trim().toUpperCase()
