@@ -185,3 +185,13 @@ export function hasCompleteFundamentalLineage(data: FundamentalResponse | null, 
     return !!q && q.adjustmentBasis !== 'UNKNOWN' && !!q.sumberRef && q.validasi.jumlah === 'OK'
   })
 }
+
+/** Return validated ROE from the latest annual bank-specific disclosure, if available. */
+export function getLatestBankRoe(data: FundamentalResponse | null): number | null {
+  if (!data) return null
+  const latestYear = Math.max(...data.tahunan.map((row) => row.tahun))
+  if (!Number.isFinite(latestYear)) return null
+  const row = data.bankMetricsQuality.find((item) => item.tahun === latestYear)
+  const value = Number(row?.metrics.roe_pct)
+  return row?.validasi.roe_pct === 'OK' && Number.isFinite(value) ? value : null
+}
