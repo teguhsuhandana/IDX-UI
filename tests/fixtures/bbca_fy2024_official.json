@@ -33,7 +33,30 @@
     "car_highlight_pct": 29.4,
     "car_consolidated_narrative_pct": 29.1,
     "car_status": "SCOPE_CONFLICT_REQUIRES_RECONCILIATION",
-    "cost_of_credit_pct": null
+    "cost_of_credit_pct": null,
+    "net_income_parent": 54836305,
+    "parent_equity": 262640621,
+    "car_pct": null,
+    "line_item_map": {
+      "net_income_parent": "Laba bersih yang dapat didistribusikan kepada pemilik entitas induk",
+      "parent_equity": "Jumlah ekuitas yang dapat diatribusikan kepada pemilik entitas induk",
+      "roe_pct": "Tingkat Pengembalian atas Ekuitas (ROE)",
+      "nim_pct": "Marjin Bunga Bersih (NIM)",
+      "npl_gross_pct": "Rasio Kredit Bermasalah (NPL) bruto",
+      "car_pct": "CAR: 29.4% highlights vs 29.1% consolidated narrative; scope unresolved",
+      "ldr_pct": "Loan to Deposit Ratio (LDR)",
+      "cost_of_credit_pct": "FY2024 actual not confirmed; 0.3% is a FY2025 target"
+    },
+    "validasi": {
+      "net_income_parent": "OK",
+      "parent_equity": "OK",
+      "roe_pct": "OK",
+      "nim_pct": "OK",
+      "npl_gross_pct": "OK",
+      "car_pct": "MISSING_SOURCE",
+      "ldr_pct": "OK",
+      "cost_of_credit_pct": "MISSING_SOURCE"
+    }
   },
   "known_mapping_rules": {
     "parent_profit": "ProfitLossAttributableToOwnersOfParent",
