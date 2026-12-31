@@ -11,6 +11,7 @@ import Framework from './pages/Framework'
 import Kalkulator from './pages/Kalkulator'
 import SektorDetail from './pages/SektorDetail'
 import DetailSaham from './pages/DetailSaham'
+import AnalisisV83 from './pages/AnalisisV83'
 
 export default function App() {
   return (
@@ -33,6 +34,7 @@ export default function App() {
         <Route path="tools/kalkulator-dividen" element={<Kalkulator />} />
         <Route path="tools/perencanaan" element={<Tools kind="plan" />} />
         <Route path="framework" element={<Framework />} />
+        <Route path="sqp-id-v83" element={<AnalisisV83 />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
