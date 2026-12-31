@@ -554,16 +554,20 @@ export default async function handler(req: any, res: any) {
         const dRows = await loadRows('SELECT kode, tanggal, jumlah FROM fund_dividen')
         let qualityRows: any[] = []
         let dividendQualityRows: any[] = []
+        let bankQualityRows: any[] = []
         try {
           qualityRows = await loadRows('SELECT * FROM fund_tahunan_quality')
           dividendQualityRows = await loadRows('SELECT * FROM fund_dividen_quality')
+          bankQualityRows = await loadRows('SELECT * FROM fund_bank_metrics_quality')
         } catch (e) {
-          console.warn('[api/screener] lineage metadata unavailable; all financial verdicts will be held', e)
+          console.warn('[api/screener] lineage/sector metadata unavailable; financial verdicts will be held', e)
         }
         const qualityByCodeYear = new Map<string, any>()
         for (const q of qualityRows) qualityByCodeYear.set(`${q.kode}:${q.tahun}`, q)
         const dividendQualityByCodeDate = new Map<string, any>()
-        for (const q of dividendQualityRows) dividendQualityByCodeDate.set(`${q.kode}:${q.tanggal}`, q)
+        for (const q of dividendQualityRows) dividendQualityByDate.set(`${q.kode}:${q.tanggal}`, q)
+        const bankQualityByCodeYear = new Map<string, any>()
+        for (const q of bankQualityRows) bankQualityByCodeYear.set(`${q.kode}:${q.tahun}`, q)
         const num = (v: any) => (v === null || v === undefined ? null : Number(v))
         const tahunanMap = new Map<string, Tahunan[]>()
         for (const r of fRows) {
@@ -598,7 +602,7 @@ export default async function handler(req: any, res: any) {
           const harga = st.close > 0 ? st.close : null
           const bank = isBank(st.industry)
           const annualWindow = [...tahunan].sort((a, b) => a.tahun - b.tahun).slice(-JENDELA)
-          const requiredFields = ['laba_bersih', 'saham', 'cfo', 'capex', 'ekuitas', 'utang', 'kas', 'ebit', 'dna']
+          const requiredFields = bank ? ['laba_bersih', 'ekuitas', 'saham'] : ['laba_bersih', 'saham', 'cfo', 'capex', 'ekuitas', 'utang', 'kas', 'ebit', 'dna']
           const annualQuality = annualWindow.map((row) => {
             const q = qualityByCodeYear.get(`${kode}:${row.tahun}`)
             if (!q) return { status: 'UNUSABLE', issues: ['Metadata lineage tahunan tidak tersedia'] }
@@ -620,8 +624,22 @@ export default async function handler(req: any, res: any) {
             const q = dividendQualityByCodeDate.get(`${kode}:${r.tanggal}`)
             return !!q && !!q.adjustment_basis && q.adjustment_basis !== 'UNKNOWN'
           })
+          const bankRequiredMetrics = ['net_income_parent', 'parent_equity', 'roe_pct', 'nim_pct', 'npl_gross_pct', 'car_pct', 'ldr_pct', 'cost_of_credit_pct']
+          const bankAnnualQuality = bank ? annualWindow.map((row) => {
+            const q = bankQualityByCodeYear.get(`${kode}:${row.tahun}`)
+            if (!q) return { status: 'UNUSABLE', issues: [`Data bank ${row.tahun}: NIM, NPL, CAR, LDR, ROE, Cost of Credit dan laba/ekuitas induk belum tersedia`] }
+            const metrics = parseObject(q.metrics)
+            const validation = parseObject(q.validasi)
+            const missing = bankRequiredMetrics.filter((field) => !Number.isFinite(Number(metrics[field])) || validation[field] !== 'OK')
+            return {
+              status: missing.length === 0 && !!q.sumber_ref && q.basis_laporan !== 'TIDAK_DIKETAHUI'
+                && ['AUDITED', 'UNAUDITED'].includes(q.status_audit) ? 'COMPLETE' : 'PARTIAL',
+              issues: missing.map((field) => `Data bank ${row.tahun} belum tervalidasi: ${field}`)
+            }
+          }) : []
+          const bankQualityComplete = !bank || (bankAnnualQuality.length === JENDELA && bankAnnualQuality.every((q) => q.status === 'COMPLETE'))
           const dataQualityComplete = annualWindow.length === JENDELA &&
-            annualQuality.every((q) => q.status === 'COMPLETE') && dividendsComplete
+            annualQuality.every((q) => q.status === 'COMPLETE') && dividendsComplete && bankQualityComplete
           const g = evaluasiGerbang({
             tahunan, dividen, harga, sbnPct: SBN_DASAR, bank,
             manual: manualMap.get(kode) ?? null, dataQualityComplete
@@ -638,7 +656,7 @@ export default async function handler(req: any, res: any) {
             kode, nama: st.name, sektor: st.sector, industri: st.industry, harga, bank,
             jendela: g.jendela, jendelaPenuh: g.jendelaPenuh, ember: g.ember,
             gerbang: g.gerbang, gagal, belum, lolosOtomatis, lolosLengkap, ddm: d,
-            dataQualityComplete, dataQualityIssues: annualQuality.flatMap((q: any) => q.issues ?? []).slice(0, 12)
+            dataQualityComplete, dataQualityIssues: [...annualQuality, ...bankAnnualQuality].flatMap((q: any) => q.issues ?? []).slice(0, 12)
           })
         }
         const distribusi: Record<string, { LOLOS: number; GAGAL: number; BELUM: number }> = {}
@@ -684,6 +702,7 @@ export default async function handler(req: any, res: any) {
         }
         let dataQuality: any[] = []
         let dividendQuality: any[] = []
+        let bankMetricsQuality: any[] = []
         let qualityAvailable = false
         try {
           const qr = (await db.execute({
@@ -713,6 +732,18 @@ export default async function handler(req: any, res: any) {
             validasi: (() => { try { return JSON.parse(String(q.validasi || '{}')) } catch { return {} } })(),
             diperbarui: q.diperbarui ?? null
           }))
+          const bqr = (await db.execute({
+            sql: 'SELECT kode, tahun, metrics, sumber_ref, basis_laporan, status_audit, validasi, diperbarui FROM fund_bank_metrics_quality WHERE kode = ? ORDER BY tahun ASC',
+            args: [code]
+          })).rows as any[]
+          bankMetricsQuality = bqr.map((q: any) => ({
+            tahun: Number(q.tahun),
+            metrics: (() => { try { return JSON.parse(String(q.metrics || '{}')) } catch { return {} } })(),
+            sumberRef: q.sumber_ref ?? null, basisLaporan: q.basis_laporan ?? 'TIDAK_DIKETAHUI',
+            statusAudit: q.status_audit ?? 'UNKNOWN',
+            validasi: (() => { try { return JSON.parse(String(q.validasi || '{}')) } catch { return {} } })(),
+            diperbarui: q.diperbarui ?? null
+          }))
         } catch (e) {
           console.warn('[api/fundamental] metadata lineage belum tersedia', code, e)
           qualityAvailable = false
@@ -729,6 +760,7 @@ export default async function handler(req: any, res: any) {
           dataQualityStatus: qualityAvailable ? 'METADATA_AVAILABLE' : 'LEGACY_UNVERIFIED',
           dataQuality,
           dividendQuality,
+          bankMetricsQuality,
           tahunan: tahunan.map((r: any) => ({
             tahun: Number(r.tahun), pendapatan: num(r.pendapatan), laba_bersih: num(r.laba_bersih),
             ebit: num(r.ebit), dna: num(r.dna), ebitda: num(r.ebitda), cfo: num(r.cfo), capex: num(r.capex),
