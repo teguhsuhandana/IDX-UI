@@ -31,6 +31,12 @@ test('missing required value is PARTIAL, never treated as zero', () => {
   assert.equal(q.fields[0]?.state, 'MISSING_SOURCE')
 })
 
+test('missing field validation status is not silently accepted as OK', () => {
+  const q = assessAnnualDataQuality(record({ validasi: {} }), ['laba_bersih'])
+  assert.equal(q.status, 'PARTIAL')
+  assert.equal(q.fields[0]?.state, 'MISSING_SOURCE')
+})
+
 test('non-finite value is INVALID_NUMBER', () => {
   const q = assessAnnualDataQuality(record({ values: { laba_bersih: Number.NaN } }), ['laba_bersih'])
   assert.equal(q.fields[0]?.state, 'INVALID_NUMBER')
