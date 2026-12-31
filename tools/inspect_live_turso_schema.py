@@ -54,12 +54,12 @@ for table,query,fields in [
 ]:
     try:
         result_rows=rows(query)
-        coverage[table]={k:result_rows[0][k] for k in fields} if result_rows else {}
+        coverage[table]=dict(zip(fields,list(result_rows[0]))) if result_rows else {}
     except Exception as exc:
         coverage[table]={"query_error":type(exc).__name__}
 source_distribution=[]
 try:
-    source_distribution=[{"source":x["source"],"rows":x["rows"],"issuers":x["issuers"]} for x in rows("SELECT COALESCE(sumber,'UNKNOWN') AS source, COUNT(*) AS rows, COUNT(DISTINCT kode) AS issuers FROM fund_tahunan GROUP BY sumber ORDER BY COUNT(*) DESC")]
+    source_distribution=[dict(zip(["source","rows","issuers"],list(x))) for x in rows("SELECT COALESCE(sumber,'UNKNOWN') AS source, COUNT(*) AS rows, COUNT(DISTINCT kode) AS issuers FROM fund_tahunan GROUP BY sumber ORDER BY COUNT(*) DESC")]
 except Exception as exc:
     source_distribution=[{"query_error":type(exc).__name__}]
 print(json.dumps({"tables":result,"checks":checks,"coverage":coverage,"annual_source_distribution":source_distribution},indent=2,ensure_ascii=False))
