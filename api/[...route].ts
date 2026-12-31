@@ -639,7 +639,9 @@ export default async function handler(req: any, res: any) {
             ebit: num(r.ebit), dna: num(r.dna), ebitda: num(r.ebitda), cfo: num(r.cfo), capex: num(r.capex),
             ekuitas: num(r.ekuitas), utang: num(r.utang), kas: num(r.kas), saham: num(r.saham)
           })),
-          dividen: dividen.map((r: any) => ({ tanggal: String(r.tanggal), jumlah: Number(r.jumlah) }))
+          dividen: dividen
+            .filter((r: any) => r.jumlah !== null && r.jumlah !== undefined && Number.isFinite(Number(r.jumlah)) && Number(r.jumlah) > 0)
+            .map((r: any) => ({ tanggal: String(r.tanggal), jumlah: Number(r.jumlah) }))
         })
       }
 
@@ -649,6 +651,7 @@ export default async function handler(req: any, res: any) {
         const divRowsAll = await loadRows('SELECT kode, tanggal, jumlah FROM fund_dividen ORDER BY tanggal ASC')
         const divByCode = new Map<string, { tanggal: string; jumlah: number }[]>()
         for (const r of divRowsAll) {
+          if (r.jumlah === null || r.jumlah === undefined || !Number.isFinite(Number(r.jumlah)) || Number(r.jumlah) <= 0) continue
           const k = String(r.kode)
           const arr = divByCode.get(k) ?? []
           arr.push({ tanggal: String(r.tanggal), jumlah: Number(r.jumlah) })
