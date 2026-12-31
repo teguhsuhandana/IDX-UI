@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { evaluasiGerbang, isBank, type Status } from '../lib/gates'
 import { useDashboard } from '../lib/useDashboard'
 import { getLatestBankRoe, hasCompleteFundamentalLineage, useFundamental } from '../lib/useFundamental'
@@ -33,6 +34,7 @@ export default function CekSaham() {
 
   return (
     <div className="space-y-6">
+      <div className="flex justify-end"><Link to={`/sqp-id-v83?code=${aktif || kode}`} className="text-xs text-amber-400 hover:underline">Buka workbench SQP-ID V8.3 →</Link></div>
       <Card title="Cek gerbang SQP-ID" sub="Data dari Yahoo Finance (sekunder, belum diverifikasi ke laporan resmi). Gerbang tanpa data tampil BELUM BISA DIUJI.">
         <form onSubmit={cari} className="flex flex-wrap items-end gap-3">
           <label className="text-xs text-slate-400">Kode saham
