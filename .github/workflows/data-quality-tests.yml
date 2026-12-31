@@ -17,3 +17,12 @@ jobs:
           node-version: 22
       - name: Run validator tests
         run: node --experimental-strip-types --test tests/data_quality.test.ts
+      - name: Install frontend dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build frontend and API
+        run: npm run build
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile fundamental updater
+        run: python -m py_compile update_fundamental.py
