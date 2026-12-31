@@ -20,11 +20,11 @@ export function calculateWaccV83(p:WaccInput):WaccResult{
  if(![ke,kd,ew,dw,wacc].every(Number.isFinite)||wacc<=0)issues.push("Hasil WACC tidak valid; periksa input dan basis utang.");
  return {valid:issues.length===0,costOfEquityPct:issues.length?null:ke,afterTaxCostOfDebtPct:issues.length?null:kd,equityWeight:issues.length?null:ew,debtWeight:issues.length?null:dw,waccPct:issues.length?null:wacc,issues,inputs:p};
 }
-export function calculateRoiEVA(p:{ebit:number|null;effectiveTaxRatePct:number|null;openingInvestedCapital:number|null;closingInvestedCapital:number|null;waccPct:number|null}):{valid:boolean;n opatPct?:number;roicPct:number|null;eva:number|null;reason:string}{
+export function calculateRoiEVA(p:{ebit:number|null;effectiveTaxRatePct:number|null;openingInvestedCapital:number|null;closingInvestedCapital:number|null;waccPct:number|null}):{valid:boolean;nopat?:number;roicPct:number|null;eva:number|null;reason:string}{
  const vals=[p.ebit,p.effectiveTaxRatePct,p.openingInvestedCapital,p.closingInvestedCapital,p.waccPct];
  if(vals.some(x=>typeof x!=="number"||!Number.isFinite(x)))return {valid:false,roicPct:null,eva:null,reason:"EBIT, tarif pajak efektif, modal investasi awal/akhir, dan WACC wajib tersedia."};
  if(p.effectiveTaxRatePct!<0||p.effectiveTaxRatePct!>100||p.openingInvestedCapital!<=0||p.closingInvestedCapital!<=0||p.waccPct!<=0)return {valid:false,roicPct:null,eva:null,reason:"Tarif pajak, modal investasi, atau WACC di luar rentang valid."};
  const nopat=p.ebit!*(1-p.effectiveTaxRatePct!/100),capital=(p.openingInvestedCapital!+p.closingInvestedCapital!)/2;
  const roic=(nopat/capital)*100; 
- return {valid:true,roicPct:roic,eva:nopat-capital*p.waccPct!/100,reason:"ROIC = NOPAT / rata-rata invested capital; EVA = NOPAT - (rata-rata invested capital x WACC)."};
+ return {valid:true,nopat,roicPct:roic,eva:nopat-capital*p.waccPct!/100,reason:"ROIC = NOPAT / rata-rata invested capital; EVA = NOPAT - (rata-rata invested capital x WACC)."};
 }
