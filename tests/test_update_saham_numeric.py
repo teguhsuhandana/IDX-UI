@@ -124,5 +124,62 @@ class UpsertIntegrationTests(unittest.TestCase):
         self.assertEqual(row, (100, 110, 90, 108, 3, 1000, 105000))
 
 
+FUND_SOURCE = pathlib.Path("update_fundamental.py").read_text(encoding="utf-8")
+FUND_TREE = ast.parse(FUND_SOURCE)
+FUND_HELPER = next(
+    node for node in FUND_TREE.body
+    if isinstance(node, ast.FunctionDef) and node.name == "optional_finite_float"
+)
+FUND_NAMESPACE = {"math": math}
+exec(compile(ast.Module(body=[FUND_HELPER], type_ignores=[]), "update_fundamental.py", "exec"), FUND_NAMESPACE)
+fund_optional_float = FUND_NAMESPACE["optional_finite_float"]
+
+
+def extract_fund_upsert(table_name):
+    for node in ast.walk(FUND_TREE):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+            continue
+        if node.func.attr != "execute" or not node.args:
+            continue
+        query = node.args[0]
+        if isinstance(query, ast.Constant) and isinstance(query.value, str):
+            if f"INSERT INTO {table_name}" in query.value:
+                return query.value
+    raise AssertionError(f"Upsert SQL for {table_name} not found")
+
+
+class FundamentalUpdaterTests(unittest.TestCase):
+    def test_optional_finite_float_rejects_non_finite_and_invalid_values(self):
+        self.assertEqual(fund_optional_float("12.5"), 12.5)
+        for value in (None, float("nan"), float("inf"), float("-inf"), "invalid", 10**10000):
+            self.assertIsNone(fund_optional_float(value))
+
+    def test_annual_fundamentals_null_refresh_preserves_existing_values(self):
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.execute("""CREATE TABLE fund_tahunan (
+            kode TEXT, tahun INTEGER, pendapatan REAL, laba_bersih REAL, ebit REAL, dna REAL,
+            ebitda REAL, cfo REAL, capex REAL, ekuitas REAL, utang REAL, kas REAL, saham REAL,
+            sumber TEXT, diambil TEXT, PRIMARY KEY(kode, tahun))""")
+        sql = extract_fund_upsert("fund_tahunan")
+        old = ("ABCD", 2025, 1000, 100, 120, 20, 140, 90, -10, 500, 200, 50, 100, "yfinance", "old")
+        new = ("ABCD", 2025, None, None, None, None, None, None, None, None, None, None, None, "yfinance", "new")
+        db.execute(sql, old)
+        db.execute(sql, new)
+        row = db.execute("SELECT pendapatan, laba_bersih, cfo, ekuitas, saham, diambil FROM fund_tahunan").fetchone()
+        self.assertEqual(row, (1000, 100, 90, 500, 100, "new"))
+
+    def test_dividend_null_refresh_preserves_existing_amount(self):
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.execute("""CREATE TABLE fund_dividen (
+            kode TEXT, tanggal TEXT, jumlah REAL, sumber TEXT, diambil TEXT,
+            PRIMARY KEY(kode, tanggal))""")
+        sql = extract_fund_upsert("fund_dividen")
+        db.execute(sql, ("ABCD", "2026-05-01", 25, "yfinance", "old"))
+        db.execute(sql, ("ABCD", "2026-05-01", None, "yfinance", "new"))
+        self.assertEqual(db.execute("SELECT jumlah FROM fund_dividen").fetchone()[0], 25)
+
+
 if __name__ == "__main__":
     unittest.main()
