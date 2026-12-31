@@ -130,18 +130,24 @@ def proses(kode):
 def main():
     with open(SEED, newline="", encoding="utf-8") as f:
         kodes = [r["code"] for r in csv.DictReader(f)]
+    if not kodes:
+        raise SystemExit("Updater fundamental gagal: daftar emiten kosong.")
     ok = skip = 0
-    for kode in kodes:
-        try:
-            n = proses(kode)
-            ok += 1
-            print(f"[OK] {kode} | tahun {n}")
-        except Exception as e:
-            skip += 1
-            print(f"[SKIP] {kode}: {str(e)[:120]}")
-        time.sleep(1.0)  # jeda agar tidak membebani sumber
-    print(f"Selesai. OK={ok} SKIP={skip}")
-    client.close()
+    try:
+        for kode in kodes:
+            try:
+                n = proses(kode)
+                ok += 1
+                print(f"[OK] {kode} | tahun {n}")
+            except Exception as e:
+                skip += 1
+                print(f"[SKIP] {kode}: {str(e)[:120]}")
+            time.sleep(1.0)  # jeda agar tidak membebani sumber
+        print(f"REKAP FUNDAMENTAL: TOTAL={len(kodes)} OK={ok} SKIP={skip}")
+        if ok == 0:
+            raise SystemExit("Updater fundamental gagal: tidak ada emiten berhasil diproses.")
+    finally:
+        client.close()
 
 
 if __name__ == "__main__":
