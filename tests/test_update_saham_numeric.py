@@ -1,6 +1,7 @@
 import ast
 import math
 import pathlib
+import sqlite3
 import unittest
 
 SOURCE = pathlib.Path("update_saham.py").read_text(encoding="utf-8")
@@ -52,6 +53,75 @@ class FiniteFloatTests(unittest.TestCase):
     def test_safe_ratio_handles_invalid_inputs(self):
         self.assertEqual(safe_ratio(float("nan"), 2, 5), 5)
         self.assertEqual(safe_ratio(10, None, 7), 7)
+
+
+def extract_upsert_sql(table_name):
+    for node in ast.walk(TREE):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+            continue
+        if node.func.attr != "execute" or not node.args:
+            continue
+        query = node.args[0]
+        if isinstance(query, ast.Constant) and isinstance(query.value, str):
+            if f"INSERT INTO {table_name}" in query.value:
+                return query.value
+    raise AssertionError(f"Upsert SQL for {table_name} not found")
+
+
+class UpsertIntegrationTests(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.db.execute("""
+            CREATE TABLE stock_screener (
+                code TEXT PRIMARY KEY, name TEXT, industry TEXT, sector TEXT,
+                market_capital REAL, per REAL, pbv REAL, roe REAL, roa REAL, npm REAL, der REAL,
+                eps REAL, bvps REAL, dps REAL, div_yield REAL, div_months TEXT,
+                fair_value REAL, entry_price REAL, mos_pct REAL,
+                week4_pc REAL, week26_pc REAL, week52_pc REAL, status TEXT
+            )
+        """)
+        self.db.execute("""
+            CREATE TABLE stock_summary (
+                id TEXT PRIMARY KEY, date REAL NOT NULL, stock_code TEXT NOT NULL, stock_name TEXT,
+                price_open REAL, price_high REAL, price_low REAL, price_close REAL,
+                change REAL, volume REAL, value REAL
+            )
+        """)
+
+    def tearDown(self):
+        self.db.close()
+
+    def test_missing_fundamentals_do_not_erase_existing_values(self):
+        sql = extract_upsert_sql("stock_screener")
+        initial = (
+            "ABCD", "Company", "Industry", "Sector", 1000000, 10, 1.2, 15, 8, 5, 50,
+            100, 800, 25, 3, "[1, 7]", 900, 675, 10, 2, 4, 6, "Active"
+        )
+        missing_refresh = (
+            "ABCD", "Company Updated", "Industry", "Sector", None, None, None, None, None, None, None,
+            None, None, None, None, None, None, None, None, None, None, None, "Active"
+        )
+        self.db.execute(sql, initial)
+        self.db.execute(sql, missing_refresh)
+        row = self.db.execute(
+            "SELECT market_capital, per, pbv, roe, eps, bvps, dps, div_months, "
+            "fair_value, entry_price, mos_pct, week4_pc, week26_pc, week52_pc "
+            "FROM stock_screener WHERE code='ABCD'"
+        ).fetchone()
+        self.assertEqual(row, (1000000, 10, 1.2, 15, 100, 800, 25, "[1, 7]", 900, 675, 10, 2, 4, 6))
+        self.assertEqual(self.db.execute("SELECT name FROM stock_screener").fetchone()[0], "Company Updated")
+
+    def test_daily_summary_refresh_keeps_unavailable_ohlcv(self):
+        sql = extract_upsert_sql("stock_summary")
+        initial = ("ABCD_1", 1, "ABCD", "Company", 100, 110, 90, 105, 5, 1000, 105000)
+        refresh = ("ABCD_1", 1, "ABCD", "Company", None, None, None, 108, 3, None, None)
+        self.db.execute(sql, initial)
+        self.db.execute(sql, refresh)
+        row = self.db.execute(
+            "SELECT price_open, price_high, price_low, price_close, change, volume, value "
+            "FROM stock_summary WHERE id='ABCD_1'"
+        ).fetchone()
+        self.assertEqual(row, (100, 110, 90, 108, 3, 1000, 105000))
 
 
 if __name__ == "__main__":
