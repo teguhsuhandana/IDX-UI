@@ -1,6 +1,6 @@
 # SQP-ID Phase 2 — Fundamental Data Contract
 
-Status: technical design only; no production database or methodology thresholds changed.
+Status: implemented on `phase2/fundamental-data-contract`; PR #2 remains draft/unmerged. No production database or methodology thresholds changed.
 
 ## 1. Findings verified in `main`
 
@@ -32,7 +32,7 @@ Every annual statement record should carry:
 
 Recommended field-level states: `OK`, `MISSING_SOURCE`, `UNMAPPED`, `PERIOD_MISMATCH`, `INVALID_NUMBER`, `UNIT_UNKNOWN`, `BASIS_UNKNOWN`, `RESTATEMENT_REVIEW`.
 
-Dividend records additionally need the corporate-action adjustment basis and event reference so splits, bonus shares, and special dividends can be reconciled with historical share counts and DPS.
+Dividend records additionally need the corporate-action adjustment basis and event reference so splits, bonus shares, and special dividends can be reconciled with historical share counts and DPS.\n\nBank data uses a separate companion table `fund_bank_metrics_quality`; it must not be forced through the non-bank FCF/EBITDA contract. The required annual bank metrics are parent-attributable net income, parent equity, ROE, NIM, gross NPL, CAR, LDR, and Cost of Credit. Each row carries source reference, reporting basis, audit status, and field-level validation. Until those facts are populated and validated, bank verdicts remain `BELUM BISA DIUJI`.
 
 ## 3. Completeness gate behavior
 
@@ -59,5 +59,5 @@ No numerical thresholds or SQP-ID scoring weights are defined here. Those remain
 ## 5. Explicit exclusions
 
 - No change to `main`, existing PR #1, production database, secrets, or production deployment.
-- No change to SQP-ID weights, thresholds, gate outcomes, WACC, ROIC, valuation methods, or 4/5-year window.
+- No change to SQP-ID weights, thresholds, gate outcomes, WACC, ROIC, or 4-year window. Bank DDM is explicitly held; a bank-specific PBV valuation module is not yet implemented.
 - Yahoo Finance remains a secondary, unverified source until reconciled against issuer/IDX filings.
