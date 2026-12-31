@@ -36,6 +36,10 @@ class BbcaFy2024GoldenTest(unittest.TestCase):
         self.assertEqual(m["ldr_pct"], 78.4)
         self.assertEqual(m["car_status"], "SCOPE_CONFLICT_REQUIRES_RECONCILIATION")
         self.assertIsNone(m["cost_of_credit_pct"])
+        self.assertEqual(m["net_income_parent"], 54_836_305)
+        self.assertEqual(m["parent_equity"], 262_640_621)
+        self.assertEqual(m["validasi"]["car_pct"], "MISSING_SOURCE")
+        self.assertEqual(m["validasi"]["cost_of_credit_pct"], "MISSING_SOURCE")
         f = self.data["annual_financials"]
         self.assertEqual(f["total_liabilities"], 1_177_403_108)
         self.assertEqual(f["temporary_syirkah_funds"], 9_063_133)
