@@ -72,8 +72,8 @@ class TesBacktestAwal(unittest.TestCase):
 class TesKlasifikasiHarga(unittest.TestCase):
     def setUp(self):
         # Stub libsql/yfinance agar modul bisa diimpor tanpa jaringan
-        sys.modules.setdefault('libsql_client', types.SimpleNamespace(create_client_sync=lambda **k: types.SimpleNamespace(execute=lambda *a, **k: types.SimpleNamespace(rows=[]), close=lambda: None)))
-        sys.modules.setdefault('yfinance', types.SimpleNamespace(download=None, Ticker=None))
+        sys.modules['libsql_client'] = types.SimpleNamespace(create_client_sync=lambda **k: (_ for _ in ()).throw(RuntimeError('tes tidak boleh membuka koneksi')))
+        sys.modules['yfinance'] = types.SimpleNamespace(download=None, Ticker=None)
         os.environ.setdefault('TURSO_DATABASE_URL', 'libsql://x'); os.environ.setdefault('TURSO_AUTH_TOKEN', 'x')
         self.h = muat('hb', 'update_harga_bulanan.py')
 

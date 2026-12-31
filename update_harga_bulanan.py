@@ -13,15 +13,20 @@ UKURAN_BATCH = 40
 JEDA_BATCH_DETIK = 2.0
 SEED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "seed", "emiten_idx.csv")
 
-client = libsql_client.create_client_sync(
-    url=os.environ["TURSO_DATABASE_URL"].replace("libsql://", "https://"),
-    auth_token=os.environ["TURSO_AUTH_TOKEN"])
+client = None  # diisi oleh mulai(); tidak ada koneksi saat modul diimpor (aman untuk tes)
 
-client.execute("""
+
+def mulai():
+    """Buka koneksi Turso dan pastikan tabel ada. Dipanggil dari main()."""
+    global client
+    client = libsql_client.create_client_sync(
+        url=os.environ["TURSO_DATABASE_URL"].replace("libsql://", "https://"),
+        auth_token=os.environ["TURSO_AUTH_TOKEN"])
+    client.execute("""
 CREATE TABLE IF NOT EXISTS harga_bulanan (
   kode TEXT NOT NULL, bulan TEXT NOT NULL, close REAL,
   PRIMARY KEY (kode, bulan))""")
-client.execute("""
+    client.execute("""
 CREATE TABLE IF NOT EXISTS emiten_status (
   kode TEXT PRIMARY KEY, status TEXT NOT NULL, alasan TEXT, diperbarui TEXT)""")
 
@@ -115,6 +120,7 @@ def await_satu(kode):
 
 
 def main():
+    mulai()
     with open(SEED, newline="", encoding="utf-8") as f:
         kodes = [r["code"] for r in csv.DictReader(f)]
     for i in range(0, len(kodes), UKURAN_BATCH):
