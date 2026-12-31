@@ -139,3 +139,59 @@ export function findDuplicateFiscalYears(records: Array<Pick<AnnualFundamentalRe
   }
   return [...duplicates].sort((a, b) => a - b)
 }
+
+export interface BankMetricsRecord {
+  kode: string
+  tahun: number
+  sumber_ref: string | null
+  basis_laporan: string | null
+  status_audit: string | null
+  metrics: Record<string, number | null>
+  line_item_map: Record<string, string | null>
+  validasi: Record<string, string>
+}
+
+export const REQUIRED_BANK_METRICS = [
+  'net_income_parent', 'parent_equity', 'roe_pct', 'nim_pct',
+  'npl_gross_pct', 'car_pct', 'ldr_pct', 'cost_of_credit_pct',
+] as const
+
+/** Sector-specific bank completeness; does not apply financial thresholds. */
+export function assessBankMetricsQuality(record: BankMetricsRecord): AnnualDataQuality {
+  const fields: FieldQuality[] = []
+  const issues: string[] = []
+  let unusable = false
+  if (!/^[A-Z]{3,5}$/.test(record.kode)) issues.push('Kode emiten tidak valid')
+  if (!Number.isInteger(record.tahun) || record.tahun < 1900 || record.tahun > 2200) issues.push('Tahun fiskal tidak valid')
+  if (!record.sumber_ref) issues.push('Referensi sumber metrik bank tidak tersedia')
+  if (!record.basis_laporan || record.basis_laporan === 'TIDAK_DIKETAHUI') {
+    issues.push('Basis laporan metrik bank tidak diketahui')
+    unusable = true
+  }
+  if (!record.status_audit || record.status_audit === 'UNKNOWN') issues.push('Status audit metrik bank belum diketahui')
+  if (record.status_audit === 'RESTATED') issues.push('Metrik berasal dari laporan restated dan perlu rekonsiliasi')
+  for (const field of REQUIRED_BANK_METRICS) {
+    const value = record.metrics[field]
+    const label = record.line_item_map[field] ?? null
+    let state: FieldState = 'OK'
+    let reason = 'Nilai numerik dan label sumber tersedia'
+    if (value === null || value === undefined) {
+      state = 'MISSING_SOURCE'
+      reason = 'Metrik bank tidak tersedia'
+    } else if (typeof value !== 'number' || !Number.isFinite(value)) {
+      state = 'INVALID_NUMBER'
+      reason = 'Metrik bank bukan angka finite'
+    } else if (!label) {
+      state = 'UNMAPPED'
+      reason = 'Label sumber metrik bank tidak tercatat'
+    } else if (record.validasi[field] !== 'OK') {
+      state = 'MISSING_SOURCE'
+      reason = `Validasi metrik bank belum OK: ${record.validasi[field] ?? 'tidak ada'}`
+    }
+    if (state !== 'OK') issues.push(`${field}: ${reason}`)
+    fields.push({ field, state, reason, sourceLabel: label })
+  }
+  const hasFieldIssue = fields.some((f) => f.state !== 'OK')
+  const status: CompletenessStatus = unusable ? 'UNUSABLE' : hasFieldIssue || issues.length ? 'PARTIAL' : 'COMPLETE'
+  return { status, kode: record.kode, tahun: record.tahun, issues, fields }
+}
