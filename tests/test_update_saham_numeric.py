@@ -267,5 +267,102 @@ class YahooFundamentalMappingTests(unittest.TestCase):
         self.assertIsNone(ambil_fundamental(None, BARIS["pendapatan"], "2025-12-31"))
 
 
+
+class FakeYahooDividendSeries:
+    def __init__(self, items):
+        self._items = items
+        self.empty = not bool(items)
+
+    def items(self):
+        return self._items
+
+
+class FakeYahooTicker:
+    def __init__(self, financials, balance_sheet, cashflow, dividends):
+        self.financials = financials
+        self.balance_sheet = balance_sheet
+        self.cashflow = cashflow
+        self.dividends = dividends
+
+
+class FakeYahooClient:
+    def __init__(self, ticker):
+        self.ticker = ticker
+
+    def Ticker(self, symbol):
+        self.symbol = symbol
+        return self.ticker
+
+
+class FakeFundamentalDB:
+    def __init__(self):
+        self.calls = []
+
+    def execute(self, sql, args=None):
+        self.calls.append((sql, args))
+
+
+def run_mocked_fundamental_process(ticker):
+    import datetime
+    process_node = next(
+        node for node in FUND_TREE.body
+        if isinstance(node, ast.FunctionDef) and node.name == "proses"
+    )
+    namespace = {
+        "datetime": datetime,
+        "BARIS": BARIS,
+        "ambil": ambil_fundamental,
+        "has_usable_fundamental_data": has_usable_fundamental_data,
+        "optional_finite_float": fund_optional_float,
+        "yf": FakeYahooClient(ticker),
+        "client": FakeFundamentalDB(),
+        "print": lambda *args, **kwargs: None,
+    }
+    exec(compile(ast.Module(body=[process_node], type_ignores=[]), "update_fundamental.py", "exec"), namespace)
+    result = namespace["proses"]("TST")
+    return result, namespace["client"]
+
+
+class YahooOfflineProcessSimulationTests(unittest.TestCase):
+    def test_mock_yahoo_ticker_writes_annual_metrics_and_positive_dividend(self):
+        import datetime
+        period = datetime.datetime(2025, 12, 31)
+        ticker = FakeYahooTicker(
+            FakeYahooFrame({
+                "Total Revenue": 1500,
+                "Net Income Common Stockholders": 150,
+                "Operating Income": 210,
+                "Reconciled Depreciation": 30,
+                "EBITDA": 240,
+            }, columns=[period]),
+            FakeYahooFrame({
+                "Stockholders Equity": 900,
+                "Total Debt": 200,
+                "Cash Cash Equivalents And Short Term Investments": 80,
+                "Ordinary Shares Number": 600,
+            }, columns=[period]),
+            FakeYahooFrame({
+                "Operating Cash Flow": 190,
+                "Capital Expenditure": -35,
+            }, columns=[period]),
+            FakeYahooDividendSeries([(datetime.date(2025, 5, 20), 12.5)]),
+        )
+        tahun, db = run_mocked_fundamental_process(ticker)
+        self.assertEqual(tahun, 1)
+        self.assertEqual(len(db.calls), 2)
+        annual_args = db.calls[0][1]
+        self.assertEqual(annual_args[:13], [
+            "TST", 2025, 1500, 150, 210, 30, 240, 190, -35, 900, 200, 80, 600
+        ])
+        self.assertEqual(db.calls[1][1][:3], ["TST", "2025-05-20", 12.5])
+
+    def test_mock_yahoo_ticker_rejects_unmapped_year_without_writing(self):
+        import datetime
+        period = datetime.datetime(2025, 12, 31)
+        empty = FakeYahooFrame({}, columns=[period])
+        ticker = FakeYahooTicker(empty, empty, empty, FakeYahooDividendSeries([]))
+        with self.assertRaisesRegex(ValueError, "tidak ada tahun"):
+            run_mocked_fundamental_process(ticker)
+
 if __name__ == "__main__":
     unittest.main()
