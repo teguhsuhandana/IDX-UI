@@ -106,7 +106,7 @@ export function evaluateDisqualifiers(input: DisqualifierInput): {
     const pair = paid.slice(0,2);
     const triggered = pair.length === 2 && pair.every(x => x.fundedPurelyByNewDebt === true);
     const recovered = paid.slice(0,4).length >= 4 && paid.slice(0,2).every(x => x.fundedPurelyByNewDebt === false && (x.cfoDividendCoverage ?? 0) > 1);
-    const unknown = pair.length < 2 || pair.some(x => x.fundedPurelyByNewDebt === null);
+    const unknown = paid.length > 0 && (pair.length < 2 || pair.some(x => x.fundedPurelyByNewDebt === null));
     out.push(triggered
       ? result("DEBT_FUNDED_DIVIDEND", "Dividen dibiayai utang", "TRIGGERED", "Dua periode dividen berturut-turut terbukti murni dibiayai utang baru.", pair.flatMap(x=>x.evidence))
       : recovered
