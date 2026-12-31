@@ -34,3 +34,20 @@ CREATE INDEX IF NOT EXISTS idx_fund_tahunan_quality_period
   ON fund_tahunan_quality(kode, periode_akhir);
 CREATE INDEX IF NOT EXISTS idx_fund_dividen_quality_date
   ON fund_dividen_quality(kode, tanggal);
+
+-- Sector-specific bank data contract. Ratios are annual, sourced from audited
+-- annual reports / regulatory disclosures, and remain empty until evidenced.
+CREATE TABLE IF NOT EXISTS fund_bank_metrics_quality (
+  kode TEXT NOT NULL,
+  tahun INTEGER NOT NULL,
+  metrics TEXT NOT NULL DEFAULT '{}',
+  sumber_ref TEXT,
+  basis_laporan TEXT NOT NULL DEFAULT 'TIDAK_DIKETAHUI',
+  status_audit TEXT NOT NULL DEFAULT 'UNKNOWN',
+  validasi TEXT NOT NULL DEFAULT '{}',
+  diperbarui TEXT,
+  PRIMARY KEY (kode, tahun),
+  FOREIGN KEY (kode, tahun) REFERENCES fund_tahunan(kode, tahun)
+);
+CREATE INDEX IF NOT EXISTS idx_fund_bank_metrics_quality_year
+  ON fund_bank_metrics_quality(kode, tahun);
