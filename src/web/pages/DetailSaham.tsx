@@ -30,8 +30,24 @@ export default function DetailSaham() {
     )
   }
 
+  const qualityFields = ['pendapatan', 'laba_bersih', 'ebit', 'dna', 'ebitda', 'cfo', 'capex', 'ekuitas', 'utang', 'kas', 'saham']
+  const qualityRows = fund.data?.dataQuality ?? []
+  const dataQualityComplete = !!fund.data
+    && fund.data.dataQualityStatus === 'METADATA_AVAILABLE'
+    && qualityRows.length === fund.data.tahunan.length
+    && qualityRows.every((q) =>
+      !!q.periodeAkhir
+      && !!q.mataUang
+      && !!q.skala && q.skala > 0
+      && q.basisLaporan !== 'TIDAK_DIKETAHUI'
+      && qualityFields.every((field) => !!q.lineItemMap[field] && q.validasi[field] === 'OK')
+    )
   const hasilGerbang = fund.data
-    ? evaluasiGerbang({ tahunan: fund.data.tahunan, dividen: fund.data.dividen, harga: s.close, sbnPct: Number(sbn) || 0, bank: isBank(s.industry), manual: fund.data.manual })
+    ? evaluasiGerbang({
+        tahunan: fund.data.tahunan, dividen: fund.data.dividen, harga: s.close,
+        sbnPct: Number(sbn) || 0, bank: isBank(s.industry), manual: fund.data.manual,
+        dataQualityComplete
+      })
     : null
   const dividenPerTahun = new Map<number, number>()
   for (const d of fund.data?.dividen ?? []) {
