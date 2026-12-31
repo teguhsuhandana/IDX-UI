@@ -2,7 +2,7 @@ import { useParams, Link } from 'react-router-dom'
 import { useState } from 'react'
 import { useDashboard } from '../lib/useDashboard'
 import { useWatchlist } from '../lib/useWatchlist'
-import { hasCompleteFundamentalLineage, useFundamental }
+import { hasCompleteFundamentalLineage, useFundamental } from '../lib/useFundamental'
 import { evaluasiGerbang, isBank, type Status } from '../lib/gates'
 import FormManual from '../components/FormManual'
 import { rp, pct, num } from '../lib/format'
