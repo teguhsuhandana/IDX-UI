@@ -407,7 +407,10 @@ async function loadStocks(): Promise<any[]> {
   return master.rows.map((s: any) => {
     const p: any = priceMap.get(String(s.code)) || {}
     let months: number[] = []
-    try { months = JSON.parse(String(s.div_months || '[]')) } catch { months = [] }
+    try {
+      const parsed = JSON.parse(String(s.div_months || '[]'))
+      months = Array.isArray(parsed) ? parsed.filter((m: unknown) => Number.isInteger(m) && Number(m) >= 1 && Number(m) <= 12) : []
+    } catch { months = [] }
     const o = {
       code: String(s.code),
       name: String(s.name || s.code),
