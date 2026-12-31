@@ -5,14 +5,15 @@ import unittest
 
 SOURCE = pathlib.Path("update_saham.py").read_text(encoding="utf-8")
 TREE = ast.parse(SOURCE)
-NODE = next(
+NODES = [
     node for node in TREE.body
-    if isinstance(node, ast.FunctionDef) and node.name == "finite_float"
-)
-MODULE = ast.Module(body=[NODE], type_ignores=[])
+    if isinstance(node, ast.FunctionDef) and node.name in {"finite_float", "safe_ratio"}
+]
+MODULE = ast.Module(body=NODES, type_ignores=[])
 NAMESPACE = {"math": math}
 exec(compile(MODULE, "update_saham.py", "exec"), NAMESPACE)
 finite_float = NAMESPACE["finite_float"]
+safe_ratio = NAMESPACE["safe_ratio"]
 
 
 class FiniteFloatTests(unittest.TestCase):
@@ -35,6 +36,15 @@ class FiniteFloatTests(unittest.TestCase):
 
     def test_overflow_uses_default(self):
         self.assertEqual(finite_float(10**10000, 9), 9)
+
+    def test_safe_ratio_handles_zero_and_overflow(self):
+        self.assertEqual(safe_ratio(10, 0), 0.0)
+        self.assertEqual(safe_ratio(10**308, 1e-308), 0.0)
+        self.assertEqual(safe_ratio(12, 3), 4.0)
+
+    def test_safe_ratio_handles_invalid_inputs(self):
+        self.assertEqual(safe_ratio(float("nan"), 2, 5), 5)
+        self.assertEqual(safe_ratio(10, None, 7), 7)
 
 
 if __name__ == "__main__":
