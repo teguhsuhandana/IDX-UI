@@ -20,7 +20,7 @@ export type SqpScoreResult = {
   dimensions: { key: SqpDimension; weight: number; score: number | null; weightedPoints: number | null; rationale: string; evidenceRefs: string[] }[];
   confidence: Confidence | null;
   minimumMosPct: number | null;
-  band: "STRONG" | "GOOD" | "AVERAGE" | "WEAK" | null;
+  band: "SUPERIOR" | "GOOD" | "AVERAGE" | "BELOW_AVERAGE" | "POOR" | null;
   missing: SqpDimension[];
 };
 export const SQP_DIMENSIONS = Object.keys(SQP_ID_V83_WEIGHTS) as SqpDimension[];
@@ -38,7 +38,7 @@ export function calculateSqpV83(input: SqpScoreInput, confidence: Confidence | n
   if (weightsTotal !== 100) throw new Error("Bobot SQP-ID V8.3 harus tepat 100%");
   const complete = missing.length === 0;
   const score = complete ? dimensions.reduce((sum,x)=>sum+(x.weightedPoints ?? 0),0) : null;
-  const band = score === null ? null : score > 80 ? "STRONG" : score >= 60 ? "GOOD" : score >= 40 ? "AVERAGE" : "WEAK";
+  const band = score === null ? null : score >= 90 ? "SUPERIOR" : score >= 70 ? "GOOD" : score >= 50 ? "AVERAGE" : score >= 30 ? "BELOW_AVERAGE" : "POOR";
   const minimumMosPct = confidence === "HIGH" ? 15 : confidence === "MEDIUM" ? 25 : confidence === "LOW" ? 35 : null;
   return { status: complete && confidence !== null ? "COMPLETE" : "INCOMPLETE", score, dimensions, confidence, minimumMosPct, band, missing };
 }
