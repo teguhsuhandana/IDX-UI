@@ -20,7 +20,7 @@ The audited financial statements identify the reporting entity as BCA and subsid
 | Field | Official value | Source interpretation |
 |---|---:|---|
 | Total assets | 1,449,301,328 | Consolidated, IDR million |
-| Total liabilities + temporary syirkah funds | 1,186,403,108 | Consolidated, IDR million |
+| Total liabilities | 1,177,403,108 | Consolidated, IDR million |\n| Temporary syirkah funds | 9,063,133 | Consolidated, IDR million |\n| Total liabilities + temporary syirkah funds | 1,186,466,241 | Consolidated, IDR million |
 | Total equity | 262,835,087 | Consolidated, IDR million |
 | Equity attributable to parent | 262,640,621 | Consolidated, IDR million |
 | Net income total | 54,851,274 | Consolidated, IDR million |
