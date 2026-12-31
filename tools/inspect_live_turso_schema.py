@@ -59,6 +59,17 @@ for table,query,fields in [
         coverage[table]=dict(zip(fields,list(result_rows[0]))) if result_rows else {}
     except Exception as exc:
         coverage[table]={"query_error":type(exc).__name__}
+try:
+    x=rows("SELECT COUNT(*), COUNT(DISTINCT kode) FROM fund_bank_metrics_quality")
+    coverage["fund_bank_metrics_quality"]={"rows":x[0][0],"issuers":x[0][1]}
+    x=rows("SELECT status_audit,basis_laporan,metrics,validasi FROM fund_bank_metrics_quality WHERE kode='BBCA' AND tahun=2024")
+    if x:
+        coverage["bbca_fy2024_bank_metrics"]={"present":True,"status_audit":x[0][0],"basis_laporan":x[0][1],"metrics":json.loads(x[0][2]),"validasi":json.loads(x[0][3])}
+    else:
+        coverage["bbca_fy2024_bank_metrics"]={"present":False}
+except Exception as exc:
+    coverage["fund_bank_metrics_quality"]={"query_error":type(exc).__name__}
+
 source_distribution=[]
 try:
     source_distribution=[dict(zip(["source","rows","issuers"],list(x))) for x in rows("SELECT COALESCE(sumber,'UNKNOWN') AS source, COUNT(*) AS rows, COUNT(DISTINCT kode) AS issuers FROM fund_tahunan GROUP BY sumber ORDER BY COUNT(*) DESC")]
