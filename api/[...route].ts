@@ -48,7 +48,7 @@ function dpsPerTahun(div: Dividen[]): Map<number, number> {
 
 export function evaluasiGerbang(p: {
   tahunan: Tahunan[]; dividen: Dividen[]; harga: number | null; sbnPct: number; bank?: boolean; manual?: Manual | null
-  dataQualityComplete?: boolean
+  dataQualityComplete?: boolean; bankRoePct?: number | null
 }): Hasil {
   const bank = !!p.bank
   const rows = urut(p.tahunan)
@@ -182,8 +182,8 @@ export function evaluasiGerbang(p: {
   const roeOtomatis = roeTahun.every(Number.isFinite) && roeTahun.length >= 1
     ? roeTahun.reduce((a, b) => a + b, 0) / roeTahun.length : null
   if (bank) {
-    const nilai = ok(mg?.roic) ? mg!.roic! : roeOtomatis
-    const sumber = ok(mg?.roic) ? 'input manual' : 'otomatis, rata-rata'
+    const nilai = ok(p.bankRoePct) ? p.bankRoePct! : ok(mg?.roic) ? mg!.roic! : roeOtomatis
+    const sumber = ok(p.bankRoePct) ? 'laporan bank tervalidasi' : ok(mg?.roic) ? 'input manual' : 'otomatis, rata-rata'
     if (!ok(nilai)) gerbang.push(g('Q1', 'ROE >= 15% (aturan bank)', 'BELUM BISA DIUJI', '', 'Butuh laba dan ekuitas tiap tahun'))
     else gerbang.push(g('Q1', 'ROE >= 15% (aturan bank)', nilai >= 15 ? 'LOLOS' : 'GAGAL', `ROE ${fmt(nilai)}% (${sumber})`, 'Pedoman V8.5 untuk bank'))
   } else {
@@ -642,11 +642,20 @@ export default async function handler(req: any, res: any) {
             annualQuality.every((q) => q.status === 'COMPLETE') && dividendsComplete && bankQualityComplete
           const g = evaluasiGerbang({
             tahunan, dividen, harga, sbnPct: SBN_DASAR, bank,
-            manual: manualMap.get(kode) ?? null, dataQualityComplete
+            manual: manualMap.get(kode) ?? null, dataQualityComplete,
+            bankRoePct: bank ? (() => {
+              const q = bankQualityByCodeYear.get(`${kode}:${annualWindow[annualWindow.length - 1]?.tahun}`)
+              const metrics = parseObject(q?.metrics)
+              const validation = parseObject(q?.validasi)
+              const value = num(metrics.roe_pct)
+              return validation.roe_pct === 'OK' ? value : null
+            })() : null
           })
-          const d = dataQualityComplete
-            ? valuasiDdm({ tahunan, dividen, harga, kePersen: KE_DASAR_PERSEN })
-            : { valid: false, alasan: 'Provenance fundamental/dividen belum lengkap; DDM ditahan.', dpsBerkelanjutan: null, gPersen: null, fv: null, mosPersen: null }
+          const d = !dataQualityComplete
+            ? { valid: false, alasan: 'Provenance fundamental/dividen belum lengkap; valuasi ditahan.', dpsBerkelanjutan: null, gPersen: null, fv: null, mosPersen: null }
+            : bank
+              ? { valid: false, alasan: 'DDM tidak digunakan untuk bank. Metode bank yang disyaratkan adalah ROE–Cost of Equity–PBV–growth; modul valuasi bank belum tersedia.', dpsBerkelanjutan: null, gPersen: null, fv: null, mosPersen: null }
+              : valuasiDdm({ tahunan, dividen, harga, kePersen: KE_DASAR_PERSEN })
           const gagal = g.gerbang.filter((x) => x.status === 'GAGAL').map((x) => x.id)
           const belum = g.gerbang.filter((x) => x.status === 'BELUM BISA DIUJI').map((x) => x.id)
           const belumOtomatis = belum.filter((id) => id !== 'G7' && id !== 'Q1')
