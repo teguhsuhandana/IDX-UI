@@ -43,8 +43,13 @@ export default function AnalisisV83(){
  const [busy,setBusy]=useState(false);
  const [showInput,setShowInput]=useState(true);
  const [activeTab,setActiveTab]=useState<'overview'|'report'|'history'>('overview');
+ const [issuerData,setIssuerData]=useState<any>(null);
+ const [issuerError,setIssuerError]=useState<string|null>(null);
+ async function loadIssuerData(code:string){setIssuerError(null);try{const r=await fetch('/api/fundamental?code='+encodeURIComponent(code));const j=await r.json();if(!r.ok)throw new Error(j.error||'Gagal memuat data');setIssuerData(j)}catch(e){setIssuerError(e instanceof Error?e.message:'Gagal memuat fundamental')}}
+
  const parsed=useMemo(()=>{try{return JSON.parse(raw)}catch{return null}},[raw]);
  const completedSections=result ? SECTIONS.length-result.report.missing.length : 0;
+ useMemo(()=>{void loadIssuerData(initialCode);return null},[]);
  async function loadHistory(code=kode){
   try{const j=await adminRead<{data:any[]}>('/api/sqp-v83/history?code='+encodeURIComponent(code));setHistory(j.data||[]);setError(null)}
   catch(e){setError(e instanceof Error?e.message:'Gagal membaca histori analisis')}
@@ -69,6 +74,7 @@ export default function AnalisisV83(){
    <div className="flex gap-1">{(['overview','report','history'] as const).map(t=><button key={t} onClick={()=>{setActiveTab(t);if(t==='history')loadHistory()}} className={`rounded-lg px-4 py-2 text-sm font-medium capitalize ${activeTab===t?'bg-amber-500 text-slate-950':'text-slate-400 hover:bg-slate-800'}`}>{t==='overview'?'Ikhtisar':t==='report'?'Laporan 23 Bagian':'Histori'}</button>)}</div>
    <div className="flex items-center gap-2"><input value={kode} onChange={e=>setKode(e.target.value.toUpperCase())} aria-label="Kode emiten" className="w-28 rounded-lg border border-slate-700 bg-[#0b111e] px-3 py-2 text-sm font-bold text-white"/><button onClick={()=>loadHistory()} className="rounded-lg border border-slate-700 p-2 text-slate-300 hover:bg-slate-800" title="Muat histori"><RefreshCw size={16}/></button></div>
   </div>
+  {activeTab==='overview'&&<section className="mb-4 rounded-2xl border border-slate-800 bg-[#0b1220] p-4"><div className="flex items-center justify-between"><div><h2 className="text-sm font-semibold">Data emiten aktual dari database</h2><p className="mt-1 text-xs text-slate-500">Fundamental dan dividen untuk kode aktif.</p></div><button onClick={()=>loadIssuerData(kode)} className="rounded-lg border border-slate-700 px-3 py-2 text-xs">Muat ulang</button></div>{issuerError&&<p className="mt-2 text-xs text-amber-300">{issuerError}</p>}{issuerData&&<><div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4"><div className="rounded-lg bg-slate-900 p-3 text-xs">Tahun: <b>{issuerData.tahunan?.length||0}</b></div><div className="rounded-lg bg-slate-900 p-3 text-xs">Dividen: <b>{issuerData.dividen?.length||0}</b></div><div className="rounded-lg bg-slate-900 p-3 text-xs">Kualitas: <b>{issuerData.dataQualityStatus||'UNKNOWN'}</b></div><div className="rounded-lg bg-slate-900 p-3 text-xs">Data bank: <b>{issuerData.bankMetricsQuality?.length||0}</b></div></div><div className="mt-3 max-h-44 overflow-auto">{(issuerData.tahunan||[]).slice(-6).reverse().map((r:any)=><div key={r.tahun} className="grid grid-cols-3 gap-2 border-b border-slate-800 py-2 text-xs"><b>{r.tahun}</b><span>Laba {money(r.laba_bersih)}</span><span>Ekuitas {money(r.ekuitas)}</span></div>)}</div><p className="mt-2 text-[10px] text-slate-500">Data legacy/Yahoo Finance tidak dianggap telah direkonsiliasi ke laporan primer.</p></>}</section>}
   {activeTab==='overview'&&<div className="grid gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(320px,.8fr)]">
    <div className="space-y-4">
     <Panel title="Hasil keputusan analisis" icon={BarChart3}>
