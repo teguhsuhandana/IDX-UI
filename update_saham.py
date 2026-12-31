@@ -31,6 +31,11 @@ def safe_ratio(numerator, denominator, default=0.0):
         return default
 
 
+def div_months_json(value):
+    """Serialize dividend months; unavailable data must bind SQL NULL, not the text 'null'."""
+    return json.dumps(value) if value is not None else None
+
+
 TURSO_URL = os.environ["TURSO_DATABASE_URL"].replace("libsql://", "https://")
 TURSO_TOKEN = os.environ["TURSO_AUTH_TOKEN"]
 client = libsql_client.create_client_sync(url=TURSO_URL, auth_token=TURSO_TOKEN)
@@ -200,7 +205,7 @@ def update_all():
                     code, info.get("longName", code), info.get("industry", "Umum"),
                     info.get("sector", "Lainnya"), optional_finite_float(info.get("marketCap")),
                     per, pbv, roe, roa, npm, der, eps_source, bvps_source, dps, div_yield,
-                    json.dumps(div_months), stored_fair_value, entry_price, mos_pct,
+                    div_months_json(div_months), stored_fair_value, entry_price, mos_pct,
                     pct(20), pct(130), pct(250), "Active"
                 ]
             )
