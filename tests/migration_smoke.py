@@ -23,6 +23,7 @@ def main() -> None:
         CREATE TABLE fund_dividen (
             kode TEXT NOT NULL,
             tanggal TEXT NOT NULL,
+            jumlah REAL,
             PRIMARY KEY (kode, tanggal)
         )
     """)
