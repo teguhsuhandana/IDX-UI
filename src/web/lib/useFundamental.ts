@@ -131,3 +131,27 @@ export function useFundamental(kode: string) {
   const reload = () => setTick((n) => n + 1)
   return { data, error, loading, reload }
 }
+
+/** One shared policy for detail/check pages: no financial verdict without complete annual and dividend lineage. */
+export function hasCompleteFundamentalLineage(data: FundamentalResponse | null): boolean {
+  if (!data || data.dataQualityStatus !== 'METADATA_AVAILABLE') return false
+  const required = ['laba_bersih', 'ebit', 'dna', 'cfo', 'capex', 'ekuitas', 'utang', 'kas', 'saham']
+  const annualWindow = [...data.tahunan].sort((a, b) => a.tahun - b.tahun).slice(-4)
+  if (annualWindow.length !== 4) return false
+  const qualityByYear = new Map(data.dataQuality.map((q) => [q.tahun, q] as const))
+  const annualComplete = annualWindow.every((row) => {
+    const q = qualityByYear.get(row.tahun)
+    return !!q && !!q.periodeAkhir && !!q.mataUang && !!q.skala && q.skala > 0
+      && q.basisLaporan !== 'TIDAK_DIKETAHUI'
+      && ['AUDITED', 'UNAUDITED'].includes(q.statusAudit)
+      && !!q.sumberRef
+      && required.every((field) => !!q.lineItemMap[field] && q.validasi[field] === 'OK')
+  })
+  if (!annualComplete) return false
+  const dividendsInWindow = data.dividen.filter((d) => annualWindow.some((y) => d.tanggal.slice(0, 4) === String(y.tahun)))
+  const qualityByDate = new Map(data.dividendQuality.map((q) => [q.tanggal, q] as const))
+  return dividendsInWindow.every((d) => {
+    const q = qualityByDate.get(d.tanggal)
+    return !!q && q.adjustmentBasis !== 'UNKNOWN' && !!q.sumberRef && q.validasi.jumlah === 'OK'
+  })
+}
