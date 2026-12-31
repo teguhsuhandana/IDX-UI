@@ -62,11 +62,19 @@ export function evaluateDisqualifiers(input: DisqualifierInput): {
     const recent = rights.filter(x => withinDays(x.date, input.asOf, 36 * 30.4375));
     const dilutive = recent.filter(x => x.proceedsGeneratedRoiAboveWaccWithin12Months === false);
     const uncertain = recent.some(x => x.proceedsGeneratedRoiAboveWaccWithin12Months === null);
+    const lastIssue = [...rights].sort((x,y) => Date.parse(y.date)-Date.parse(x.date))[0];
+    const recoveryProven = recent.length < 2 && !!lastIssue &&
+      !withinDays(lastIssue.date, input.asOf, 36 * 30.4375) &&
+      lastIssue.proceedsGeneratedRoiAboveWaccWithin12Months === true;
     out.push(dilutive.length >= 2
       ? result("DILUTIVE_RIGHTS_ISSUE", "Rights issue dilutif berulang", "TRIGGERED", `${dilutive.length} rights issue dalam 36 bulan tidak menghasilkan ROIC > WACC dalam 12 bulan.`, recent.flatMap(x => x.evidence))
-      : uncertain || recent.length < 0
+      : uncertain
         ? result("DILUTIVE_RIGHTS_ISSUE", "Rights issue dilutif berulang", "UNKNOWN", "Bukti hasil penggunaan dana rights issue belum lengkap.", recent.flatMap(x => x.evidence))
-        : result("DILUTIVE_RIGHTS_ISSUE", "Rights issue dilutif berulang", "CLEAR", "Tidak ada dua rights issue dilutif yang terbukti dalam 36 bulan.", recent.flatMap(x => x.evidence)));
+        : recoveryProven
+          ? result("DILUTIVE_RIGHTS_ISSUE", "Rights issue dilutif berulang", "RECOVERY_PROVEN_RESCORE_REQUIRED", "36 bulan tanpa rights issue baru dan rights issue terakhir terbukti menghasilkan ROIC > WACC; wajib rescreen penuh.", rights.flatMap(x => x.evidence))
+          : rights.length && lastIssue?.proceedsGeneratedRoiAboveWaccWithin12Months === false && recent.length < 2
+            ? result("DILUTIVE_RIGHTS_ISSUE", "Rights issue dilutif berulang", "RECOVERY_PENDING", "Riwayat rights issue sebelumnya belum memenuhi bukti hasil ROIC > WACC; status pemulihan belum terbukti.", rights.flatMap(x => x.evidence))
+            : result("DILUTIVE_RIGHTS_ISSUE", "Rights issue dilutif berulang", "CLEAR", "Tidak ada dua rights issue dilutif yang terbukti dalam 36 bulan.", recent.flatMap(x => x.evidence)));
   }
 
   const s = input.forcedSuspension;
