@@ -92,6 +92,13 @@ export default function DetailSaham() {
         {fund.error && <ErrorBox msg={fund.error} />}
         {hasilGerbang && (
           <>
+            {!dataQualityComplete && (
+              <div className="mb-4 rounded-lg border border-amber-700/60 bg-amber-950/20 p-3 text-sm text-amber-200">
+                <b>Penilaian fundamental ditahan.</b> Metadata laporan belum lengkap atau belum terverifikasi
+                (periode, mata uang, skala, basis laporan, dan pemetaan baris sumber). Status LOLOS/GAGAL
+                tidak akan diberikan sampai data memenuhi pemeriksaan kualitas.
+              </div>
+            )}
             <p className="mb-3 text-sm text-slate-300">
               Peran: <b className="text-amber-400">{hasilGerbang.ember === 'BELUM' ? 'belum bisa ditentukan' : hasilGerbang.ember}</b>
               {' • '}Jendela {hasilGerbang.jendela} tahun{hasilGerbang.jendelaPenuh ? '' : ' (di bawah jendela penuh: beli diblokir)'}
