@@ -1,0 +1,36 @@
+-- Additive SQP-ID source-lineage tables.
+-- Safe to apply repeatedly; intentionally does not alter existing production tables.
+-- New metadata remains explicitly UNKNOWN until a source can prove it.
+
+CREATE TABLE IF NOT EXISTS fund_tahunan_quality (
+  kode TEXT NOT NULL,
+  tahun INTEGER NOT NULL,
+  periode_akhir TEXT,
+  mata_uang TEXT,
+  skala REAL,
+  basis_laporan TEXT NOT NULL DEFAULT 'TIDAK_DIKETAHUI',
+  status_audit TEXT NOT NULL DEFAULT 'UNKNOWN',
+  sumber_ref TEXT,
+  line_item_map TEXT NOT NULL DEFAULT '{}',
+  validasi TEXT NOT NULL DEFAULT '{}',
+  diperbarui TEXT,
+  PRIMARY KEY (kode, tahun),
+  FOREIGN KEY (kode, tahun) REFERENCES fund_tahunan(kode, tahun)
+);
+
+CREATE TABLE IF NOT EXISTS fund_dividen_quality (
+  kode TEXT NOT NULL,
+  tanggal TEXT NOT NULL,
+  adjustment_basis TEXT NOT NULL DEFAULT 'UNKNOWN',
+  corporate_action_ref TEXT,
+  sumber_ref TEXT,
+  validasi TEXT NOT NULL DEFAULT '{}',
+  diperbarui TEXT,
+  PRIMARY KEY (kode, tanggal),
+  FOREIGN KEY (kode, tanggal) REFERENCES fund_dividen(kode, tanggal)
+);
+
+CREATE INDEX IF NOT EXISTS idx_fund_tahunan_quality_period
+  ON fund_tahunan_quality(kode, periode_akhir);
+CREATE INDEX IF NOT EXISTS idx_fund_dividen_quality_date
+  ON fund_dividen_quality(kode, tanggal);
