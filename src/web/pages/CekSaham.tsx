@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { evaluasiGerbang, isBank, type Tahunan, type Dividen, type Status } from '../lib/gates'
+import { evaluasiGerbang, isBank, type Status } from '../lib/gates'
 import { useDashboard } from '../lib/useDashboard'
-import { hasCompleteFundamentalLineage, useFundamental }
+import { hasCompleteFundamentalLineage, useFundamental } from '../lib/useFundamental'
 import { Card, Loading, ErrorBox, inputCls } from '../components/ui'
 import { rp } from '../lib/format'
 
@@ -14,8 +14,6 @@ export default function CekSaham() {
   const [kode, setKode] = useState('')
   const [aktif, setAktif] = useState('')
   const fund = useFundamental(aktif)
-  const [err, setErr] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
   const [sbn, setSbn] = useState('7.785')
 
   const emiten = data?.stocks.find((s) => s.code === aktif)
