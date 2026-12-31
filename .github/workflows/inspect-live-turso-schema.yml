@@ -12,8 +12,8 @@ jobs:
       - run: pip install libsql-client
       - name: Read live schema metadata only
         env:
-          TURSO_DATABASE_URL: \${{ secrets.TURSO_DATABASE_URL }}
-          TURSO_AUTH_TOKEN: \${{ secrets.TURSO_AUTH_TOKEN }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
         run: python tools/inspect_live_turso_schema.py | tee schema-report.json
       - name: Publish sanitized schema report
         if: always()
