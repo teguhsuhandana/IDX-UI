@@ -1,4 +1,5 @@
 import { createClient } from '@libsql/client'
+import { assessAnnualDataQuality } from '../src/web/lib/dataQuality.ts'
 // Mesin gerbang SQP-ID (salinan dari src/web/lib/gates.ts; dijaga sinkron). Disalin ke sini agar API berdiri sendiri.
 // Evaluator gerbang SQP-ID V8.5 dari data tahunan. Pure function: mudah diuji.
 // Data yang tidak tersedia = BELUM BISA DIUJI (P5). Tidak pernah diisi dari perkiraan.
@@ -47,6 +48,7 @@ function dpsPerTahun(div: Dividen[]): Map<number, number> {
 
 export function evaluasiGerbang(p: {
   tahunan: Tahunan[]; dividen: Dividen[]; harga: number | null; sbnPct: number; bank?: boolean; manual?: Manual | null
+  dataQualityComplete?: boolean
 }): Hasil {
   const bank = !!p.bank
   const rows = urut(p.tahunan)
@@ -205,6 +207,15 @@ export function evaluasiGerbang(p: {
     const roe = lastRow && ok(lastRow.laba_bersih) && ok(lastRow.ekuitas) && lastRow.ekuitas > 0 ? (lastRow.laba_bersih / lastRow.ekuitas) * 100 : NaN
     if (payAvg >= 50) ember = 'A'
     else if (roe >= 15 && cagrVal >= 8) ember = 'B'
+  }
+  if (p.dataQualityComplete === false) {
+    for (const item of gerbang) {
+      item.status = 'BELUM BISA DIUJI'
+      item.catatan = item.catatan
+        ? `Kualitas/provenance data belum lengkap. ${item.catatan}`
+        : 'Kualitas/provenance data belum lengkap; hasil finansial belum boleh dinyatakan LOLOS/GAGAL.'
+    }
+    ember = 'BELUM'
   }
   return { jendela, ember, gerbang, jendelaPenuh }
 }
@@ -541,6 +552,18 @@ export default async function handler(req: any, res: any) {
         const byCode = new Map(stocks.map((x: any) => [x.code, x]))
         const fRows = await loadRows('SELECT * FROM fund_tahunan ORDER BY kode ASC, tahun ASC')
         const dRows = await loadRows('SELECT kode, tanggal, jumlah FROM fund_dividen')
+        let qualityRows: any[] = []
+        let dividendQualityRows: any[] = []
+        try {
+          qualityRows = await loadRows('SELECT * FROM fund_tahunan_quality')
+          dividendQualityRows = await loadRows('SELECT * FROM fund_dividen_quality')
+        } catch (e) {
+          console.warn('[api/screener] lineage metadata unavailable; all financial verdicts will be held', e)
+        }
+        const qualityByCodeYear = new Map<string, any>()
+        for (const q of qualityRows) qualityByCodeYear.set(`${q.kode}:${q.tahun}`, q)
+        const dividendQualityByCodeDate = new Map<string, any>()
+        for (const q of dividendQualityRows) dividendQualityByCodeDate.set(`${q.kode}:${q.tanggal}`, q)
         const num = (v: any) => (v === null || v === undefined ? null : Number(v))
         const tahunanMap = new Map<string, Tahunan[]>()
         for (const r of fRows) {
@@ -574,8 +597,38 @@ export default async function handler(req: any, res: any) {
           const dividen = dividenMap.get(kode) ?? []
           const harga = st.close > 0 ? st.close : null
           const bank = isBank(st.industry)
-          const g = evaluasiGerbang({ tahunan, dividen, harga, sbnPct: SBN_DASAR, bank, manual: manualMap.get(kode) ?? null })
-          const d = valuasiDdm({ tahunan, dividen, harga, kePersen: KE_DASAR_PERSEN })
+          const annualWindow = [...tahunan].sort((a, b) => a.tahun - b.tahun).slice(-JENDELA)
+          const requiredFields = ['laba_bersih', 'saham', 'cfo', 'capex', 'ekuitas', 'utang', 'kas', 'ebit', 'dna']
+          const annualQuality = annualWindow.map((row) => {
+            const q = qualityByCodeYear.get(`${kode}:${row.tahun}`)
+            if (!q) return { status: 'UNUSABLE', issues: ['Metadata lineage tahunan tidak tersedia'] }
+            const parseObject = (value: any) => {
+              try { return typeof value === 'string' ? JSON.parse(value || '{}') : (value ?? {}) } catch { return {} }
+            }
+            return assessAnnualDataQuality({
+              kode, tahun: row.tahun, periode_akhir: q.periode_akhir ?? null,
+              sumber: 'yfinance', sumber_ref: q.sumber_ref ?? null,
+              diambil: q.diperbarui ?? null, mata_uang: q.mata_uang ?? null,
+              skala: num(q.skala), basis_laporan: q.basis_laporan ?? 'TIDAK_DIKETAHUI',
+              status_audit: q.status_audit ?? 'UNKNOWN',
+              line_item_map: parseObject(q.line_item_map), validasi: parseObject(q.validasi),
+              values: row as unknown as Record<string, number | null>
+            }, requiredFields)
+          })
+          const relevantDividendRows = dRows.filter((r: any) => String(r.kode) === kode && annualWindow.some((y) => String(r.tanggal).slice(0, 4) === String(y.tahun)))
+          const dividendsComplete = relevantDividendRows.every((r: any) => {
+            const q = dividendQualityByCodeDate.get(`${kode}:${r.tanggal}`)
+            return !!q && !!q.adjustment_basis && q.adjustment_basis !== 'UNKNOWN'
+          })
+          const dataQualityComplete = annualWindow.length === JENDELA &&
+            annualQuality.every((q) => q.status === 'COMPLETE') && dividendsComplete
+          const g = evaluasiGerbang({
+            tahunan, dividen, harga, sbnPct: SBN_DASAR, bank,
+            manual: manualMap.get(kode) ?? null, dataQualityComplete
+          })
+          const d = dataQualityComplete
+            ? valuasiDdm({ tahunan, dividen, harga, kePersen: KE_DASAR_PERSEN })
+            : { valid: false, alasan: 'Provenance fundamental/dividen belum lengkap; DDM ditahan.', dpsBerkelanjutan: null, gPersen: null, fv: null, mosPersen: null }
           const gagal = g.gerbang.filter((x) => x.status === 'GAGAL').map((x) => x.id)
           const belum = g.gerbang.filter((x) => x.status === 'BELUM BISA DIUJI').map((x) => x.id)
           const belumOtomatis = belum.filter((id) => id !== 'G7' && id !== 'Q1')
@@ -584,7 +637,8 @@ export default async function handler(req: any, res: any) {
           hasil.push({
             kode, nama: st.name, sektor: st.sector, industri: st.industry, harga, bank,
             jendela: g.jendela, jendelaPenuh: g.jendelaPenuh, ember: g.ember,
-            gerbang: g.gerbang, gagal, belum, lolosOtomatis, lolosLengkap, ddm: d
+            gerbang: g.gerbang, gagal, belum, lolosOtomatis, lolosLengkap, ddm: d,
+            dataQualityComplete, dataQualityIssues: annualQuality.flatMap((q: any) => q.issues ?? []).slice(0, 12)
           })
         }
         const distribusi: Record<string, { LOLOS: number; GAGAL: number; BELUM: number }> = {}
