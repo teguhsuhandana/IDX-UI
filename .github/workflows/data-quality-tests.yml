@@ -26,5 +26,7 @@ jobs:
           python-version: '3.12'
       - name: Smoke-test lineage migration (SQLite fixture; not live DB)
         run: python tests/migration_smoke.py
+      - name: Test official-report golden fixture
+        run: python tests/golden_bbca_test.py
       - name: Compile fundamental updater
         run: python -m py_compile update_fundamental.py
