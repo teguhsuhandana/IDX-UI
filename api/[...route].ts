@@ -479,6 +479,7 @@ export default async function handler(req: any, res: any) {
     // ----- BACA (publik) -----
     if (method === 'GET') {
       if (path === '/api/sqp-v83/history') {
+        if (!ADMIN_KEY || req.headers?.['x-admin-key'] !== ADMIN_KEY) return res.status(401).json({ error: 'Kunci admin diperlukan untuk membuka histori analisis.' })
         const code = (url.searchParams.get('code') || '').trim().toUpperCase()
         if (!/^[A-Z]{3,5}$/.test(code)) return res.status(400).json({ error: 'Kode emiten tidak valid' })
         try {
