@@ -46,7 +46,24 @@ checks["annual_quality_parent_exists"]=result["fund_tahunan_quality"]["exists"]
 checks["dividend_quality_parent_exists"]=result["fund_dividen_quality"]["exists"]
 checks["bank_quality_parent_exists"]=result["fund_bank_metrics_quality"]["exists"]
 checks["history_table_exists"]=result["sqp_v83_analysis_history"]["exists"]
-print(json.dumps({"tables":result,"checks":checks},indent=2,ensure_ascii=False))
+coverage={}
+for table,query in {
+ "stock_screener":"SELECT COUNT(*) AS rows FROM stock_screener",
+ "fund_tahunan":"SELECT COUNT(*) AS rows, COUNT(DISTINCT kode) AS issuers, MIN(tahun) AS first_year, MAX(tahun) AS last_year FROM fund_tahunan",
+ "fund_dividen":"SELECT COUNT(*) AS rows, COUNT(DISTINCT kode) AS issuers, MIN(tanggal) AS first_date, MAX(tanggal) AS last_date FROM fund_dividen"
+}.items():
+    try:
+        result_rows=rows(query)
+        coverage[table]={k:v for k,v in dict(result_rows[0]).items()} if result_rows else {}
+    except Exception as exc:
+        coverage[table]={"query_error":type(exc).__name__}
+source_distribution=[]
+try:
+    source_distribution=[dict(x) for x in rows("SELECT COALESCE(sumber,'UNKNOWN') AS source, COUNT(*) AS rows, COUNT(DISTINCT kode) AS issuers FROM fund_tahunan GROUP BY sumber ORDER BY rows DESC")]
+except Exception as exc:
+    source_distribution=[{"query_error":type(exc).__name__}]
+
+print(json.dumps({"tables":result,"checks":checks,"coverage":coverage,"annual_source_distribution":source_distribution},indent=2,ensure_ascii=False))
 client.close()
 if not all(checks[k] for k in ["fund_tahunan_composite_unique","fund_dividen_composite_unique"]):
     sys.exit(2)
