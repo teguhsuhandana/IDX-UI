@@ -22,6 +22,6 @@ try:
         if not exists: raise RuntimeError("Table not created: "+name)
         fks=client.execute(f'PRAGMA foreign_key_list("{name}")').rows
         result[name]={"exists":True,"foreign_keys":[{"table":x["table"],"from":x["from"],"to":x["to"]} for x in fks]}
-    print(json.dumps({"migration":"applied","statements":len(clean),"tables":result},indent=2))
+    print(json.dumps({"migration":"applied","statements":len(clean),"tables":result,"verified_at":"live Turso"},indent=2))
 finally:
     client.close()
