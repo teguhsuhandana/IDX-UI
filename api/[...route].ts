@@ -682,6 +682,7 @@ export default async function handler(req: any, res: any) {
           return Number.isFinite(n) ? n : null
         }
         let dataQuality: any[] = []
+        let dividendQuality: any[] = []
         let qualityAvailable = false
         try {
           const qr = (await db.execute({
@@ -701,8 +702,19 @@ export default async function handler(req: any, res: any) {
             validasi: (() => { try { return JSON.parse(String(q.validasi || '{}')) } catch { return {} } })(),
             diperbarui: q.diperbarui ?? null
           }))
+          const dqr = (await db.execute({
+            sql: 'SELECT kode, tanggal, adjustment_basis, corporate_action_ref, sumber_ref, validasi, diperbarui FROM fund_dividen_quality WHERE kode = ? ORDER BY tanggal ASC',
+            args: [code]
+          })).rows as any[]
+          dividendQuality = dqr.map((q: any) => ({
+            tanggal: q.tanggal, adjustmentBasis: q.adjustment_basis ?? 'UNKNOWN',
+            corporateActionRef: q.corporate_action_ref ?? null, sumberRef: q.sumber_ref ?? null,
+            validasi: (() => { try { return JSON.parse(String(q.validasi || '{}')) } catch { return {} } })(),
+            diperbarui: q.diperbarui ?? null
+          }))
         } catch (e) {
           console.warn('[api/fundamental] metadata lineage belum tersedia', code, e)
+          qualityAvailable = false
         }
         let manual: any = null
         try {
@@ -715,6 +727,7 @@ export default async function handler(req: any, res: any) {
           sumber: 'yfinance (sekunder, UNVERIFIED)',
           dataQualityStatus: qualityAvailable ? 'METADATA_AVAILABLE' : 'LEGACY_UNVERIFIED',
           dataQuality,
+          dividendQuality,
           tahunan: tahunan.map((r: any) => ({
             tahun: Number(r.tahun), pendapatan: num(r.pendapatan), laba_bersih: num(r.laba_bersih),
             ebit: num(r.ebit), dna: num(r.dna), ebitda: num(r.ebitda), cfo: num(r.cfo), capex: num(r.capex),
