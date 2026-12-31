@@ -79,6 +79,7 @@ export function assessAnnualDataQuality(
   for (const key of REQUIRED_PROVENANCE) {
     if (!record[key]) issues.push(`Metadata sumber ${key} tidak tersedia`)
   }
+  if (!record.sumber_ref) issues.push('Referensi sumber tidak tersedia')
   if (!record.mata_uang || !record.skala || !Number.isFinite(record.skala) || record.skala <= 0) {
     issues.push('Mata uang atau skala angka tidak diketahui')
     unusable = true
@@ -109,9 +110,11 @@ export function assessAnnualDataQuality(
     } else if (!label) {
       state = 'UNMAPPED'
       reason = 'Label baris sumber tidak tercatat'
-    } else if (record.validasi?.[field] && record.validasi[field] !== 'OK') {
-      state = record.validasi[field]!
-      reason = `Validasi sumber: ${state}`
+    } else if (record.validasi?.[field] !== 'OK') {
+      state = record.validasi?.[field] ?? 'MISSING_SOURCE'
+      reason = record.validasi?.[field]
+        ? `Validasi sumber: ${state}`
+        : 'Status validasi sumber tidak tercatat'
     }
 
     if (state !== 'OK') issues.push(`${field}: ${reason}`)
