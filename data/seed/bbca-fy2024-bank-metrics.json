@@ -10,7 +10,7 @@
   "metrics": {
     "net_income_parent": 54836305,
     "parent_equity": 262640621,
-    "roe_pct": 24.6,
+    "roe_pct": 20.88,
     "nim_pct": 5.8,
     "npl_gross_pct": 1.8,
     "car_pct": null,
@@ -22,7 +22,7 @@
   "line_item_map": {
     "net_income_parent": "Laba bersih yang dapat diatribusikan kepada pemilik entitas induk — audited consolidated FY2024",
     "parent_equity": "Total ekuitas yang dapat diatribusikan kepada pemilik entitas induk — audited consolidated 31 Dec 2024",
-    "roe_pct": "ROE FY2024 — Annual Report 2024 highlight",
+    "roe_pct": "Dihitung: net_income_parent / parent_equity akhir FY2024 (angka primer di metrics)",
     "nim_pct": "Net Interest Margin FY2024 — Annual Report 2024 highlight",
     "npl_gross_pct": "Gross NPL FY2024 — Annual Report 2024 highlight",
     "car_pct": null,
@@ -32,12 +32,17 @@
   "validasi": {
     "net_income_parent": "OK",
     "parent_equity": "OK",
-    "roe_pct": "OK",
+    "roe_pct": "OK (dihitung dari angka primer; basis akhir tahun)",
     "nim_pct": "OK",
     "npl_gross_pct": "OK",
     "car_pct": "MISSING_SOURCE",
     "ldr_pct": "OK",
     "cost_of_credit_pct": "MISSING_SOURCE"
   },
-  "catatan": "CAR ditahan null karena sumber resmi yang diperiksa menampilkan 29,4% pada highlight dan 29,1% pada narasi; basis/scope belum direkonsiliasi. Cost of Credit FY2024 belum terkonfirmasi; angka 0,3% adalah target FY2025, bukan realisasi FY2024."
+  "catatan": "CAR ditahan null karena sumber resmi yang diperiksa menampilkan 29,4% pada highlight dan 29,1% pada narasi; basis/scope belum direkonsiliasi. Cost of Credit FY2024 belum terkonfirmasi; angka 0,3% adalah target FY2025, bukan realisasi FY2024.",
+  "catatan_roe": {
+    "basis": "laba induk / ekuitas induk akhir tahun FY2024",
+    "publikasi_belum_diverifikasi_pct": 24.6,
+    "status": "Angka publikasi 24,6% belum dicocokkan basisnya (mis. rata-rata ekuitas); tidak dipakai sebelum diverifikasi."
+  }
 }
