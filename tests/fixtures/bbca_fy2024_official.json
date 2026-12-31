@@ -13,14 +13,16 @@
   },
   "annual_financials": {
     "total_assets": 1449301328,
-    "total_liabilities_and_temporary_syirkah_funds": 1186403108,
+    "total_liabilities_and_temporary_syirkah_funds": 1186466241,
     "total_equity": 262835087,
     "parent_equity": 262640621,
     "net_income_total": 54851274,
     "net_income_attributable_to_parent": 54836305,
     "operating_cash_flow": 53820229,
     "cash_and_cash_equivalents": 85482530,
-    "issued_and_fully_paid_shares": 123275050000
+    "issued_and_fully_paid_shares": 123275050000,
+    "total_liabilities": 1177403108,
+    "temporary_syirkah_funds": 9063133
   },
   "bank_metrics": {
     "roe_pct": 24.6,
