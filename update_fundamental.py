@@ -57,6 +57,11 @@ def optional_finite_float(value):
         return None
 
 
+def has_usable_fundamental_data(values):
+    """True hanya bila setidaknya satu metrik laporan benar-benar tersedia."""
+    return any(value is not None for value in values.values())
+
+
 def ambil(df, kandidat, kolom):
     """Nilai baris pertama yang ditemukan pada kolom tahun kolom. None bila tidak ada.
     Kolom tahun yang tidak ada di laporan ini (neraca/arus kas bisa beda tahun) dikosongkan, bukan membatalkan emiten."""
@@ -92,6 +97,9 @@ def proses(kode):
             "kas": ambil(bal, BARIS["kas"], kol),
             "saham": ambil(bal, BARIS["saham"], kol),
         }
+        if not has_usable_fundamental_data(nilai):
+            print(f"[WARN] {kode} {tahun}: tidak ada metrik fundamental yang cocok dengan baris Yahoo; baris dilewati")
+            continue
         client.execute(
             "INSERT INTO fund_tahunan (kode, tahun, pendapatan, laba_bersih, ebit, dna, ebitda, cfo, capex, ekuitas, utang, kas, saham, sumber, diambil) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'yfinance', ?) "
@@ -111,6 +119,9 @@ def proses(kode):
              nilai["cfo"], nilai["capex"], nilai["ekuitas"], nilai["utang"], nilai["kas"], nilai["saham"], diambil],
         )
         tahun_ditulis += 1
+
+    if tahun_ditulis == 0:
+        raise ValueError("tidak ada tahun dengan metrik fundamental yang berhasil dipetakan")
 
     try:
         dv = tk.dividends
