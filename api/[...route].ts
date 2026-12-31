@@ -624,18 +624,15 @@ export default async function handler(req: any, res: any) {
             const q = dividendQualityByCodeDate.get(`${kode}:${r.tanggal}`)
             return !!q && !!q.adjustment_basis && q.adjustment_basis !== 'UNKNOWN'
           })
-          const bankRequiredMetrics = ['net_income_parent', 'parent_equity', 'roe_pct', 'nim_pct', 'npl_gross_pct', 'car_pct', 'ldr_pct', 'cost_of_credit_pct']
           const bankAnnualQuality = bank ? annualWindow.map((row) => {
             const q = bankQualityByCodeYear.get(`${kode}:${row.tahun}`)
             if (!q) return { status: 'UNUSABLE', issues: [`Data bank ${row.tahun}: NIM, NPL, CAR, LDR, ROE, Cost of Credit dan laba/ekuitas induk belum tersedia`] }
-            const metrics = parseObject(q.metrics)
-            const validation = parseObject(q.validasi)
-            const missing = bankRequiredMetrics.filter((field) => !Number.isFinite(Number(metrics[field])) || validation[field] !== 'OK')
-            return {
-              status: missing.length === 0 && !!q.sumber_ref && q.basis_laporan !== 'TIDAK_DIKETAHUI'
-                && ['AUDITED', 'UNAUDITED'].includes(q.status_audit) ? 'COMPLETE' : 'PARTIAL',
-              issues: missing.map((field) => `Data bank ${row.tahun} belum tervalidasi: ${field}`)
-            }
+            const quality = assessBankMetricsQuality({
+              kode, tahun: row.tahun, sumber_ref: q.sumber_ref ?? null,
+              basis_laporan: q.basis_laporan ?? 'TIDAK_DIKETAHUI', status_audit: q.status_audit ?? 'UNKNOWN',
+              metrics: parseObject(q.metrics), line_item_map: parseObject(q.line_item_map), validasi: parseObject(q.validasi)
+            })
+            return quality
           }) : []
           const bankQualityComplete = !bank || (bankAnnualQuality.length === JENDELA && bankAnnualQuality.every((q) => q.status === 'COMPLETE'))
           const dataQualityComplete = annualWindow.length === JENDELA &&
@@ -742,12 +739,13 @@ export default async function handler(req: any, res: any) {
             diperbarui: q.diperbarui ?? null
           }))
           const bqr = (await db.execute({
-            sql: 'SELECT kode, tahun, metrics, sumber_ref, basis_laporan, status_audit, validasi, diperbarui FROM fund_bank_metrics_quality WHERE kode = ? ORDER BY tahun ASC',
+            sql: 'SELECT kode, tahun, metrics, line_item_map, sumber_ref, basis_laporan, status_audit, validasi, diperbarui FROM fund_bank_metrics_quality WHERE kode = ? ORDER BY tahun ASC',
             args: [code]
           })).rows as any[]
           bankMetricsQuality = bqr.map((q: any) => ({
             tahun: Number(q.tahun),
             metrics: (() => { try { return JSON.parse(String(q.metrics || '{}')) } catch { return {} } })(),
+            lineItemMap: (() => { try { return JSON.parse(String(q.line_item_map || '{}')) } catch { return {} } })(),
             sumberRef: q.sumber_ref ?? null, basisLaporan: q.basis_laporan ?? 'TIDAK_DIKETAHUI',
             statusAudit: q.status_audit ?? 'UNKNOWN',
             validasi: (() => { try { return JSON.parse(String(q.validasi || '{}')) } catch { return {} } })(),
