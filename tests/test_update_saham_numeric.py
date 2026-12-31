@@ -186,5 +186,23 @@ class FundamentalUpdaterTests(unittest.TestCase):
         self.assertEqual(db.execute("SELECT jumlah FROM fund_dividen").fetchone()[0], 25)
 
 
+MONTHLY_SOURCE = pathlib.Path("update_harga_bulanan.py").read_text(encoding="utf-8")
+MONTHLY_TREE = ast.parse(MONTHLY_SOURCE)
+MONTHLY_HELPER = next(
+    node for node in MONTHLY_TREE.body
+    if isinstance(node, ast.FunctionDef) and node.name == "optional_finite_float"
+)
+MONTHLY_NAMESPACE = {"math": math}
+exec(compile(ast.Module(body=[MONTHLY_HELPER], type_ignores=[]), "update_harga_bulanan.py", "exec"), MONTHLY_NAMESPACE)
+monthly_optional_float = MONTHLY_NAMESPACE["optional_finite_float"]
+
+
+class MonthlyPriceSafetyTests(unittest.TestCase):
+    def test_only_positive_finite_monthly_prices_are_accepted(self):
+        self.assertEqual(monthly_optional_float(125.5), 125.5)
+        for value in (None, 0, -1, float("nan"), float("inf"), float("-inf"), "invalid", 10**10000):
+            self.assertIsNone(monthly_optional_float(value))
+
+
 if __name__ == "__main__":
     unittest.main()
