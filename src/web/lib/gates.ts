@@ -45,6 +45,8 @@ function dpsPerTahun(div: Dividen[]): Map<number, number> {
 
 export function evaluasiGerbang(p: {
   tahunan: Tahunan[]; dividen: Dividen[]; harga: number | null; sbnPct: number; bank?: boolean; manual?: Manual | null
+  /** False when source lineage/unit/reporting basis is incomplete; prevents financial pass/fail claims. */
+  dataQualityComplete?: boolean
 }): Hasil {
   const bank = !!p.bank
   const rows = urut(p.tahunan)
@@ -204,6 +206,16 @@ export function evaluasiGerbang(p: {
     if (payAvg >= 50) ember = 'A'
     else if (roe >= 15 && cagrVal >= 8) ember = 'B'
   }
+  if (p.dataQualityComplete === false) {
+    for (const item of gerbang) {
+      item.status = 'BELUM BISA DIUJI'
+      item.catatan = item.catatan
+        ? `Kualitas/provenance data belum lengkap. ${item.catatan}`
+        : 'Kualitas/provenance data belum lengkap; hasil finansial belum boleh dinyatakan LOLOS/GAGAL.'
+    }
+    ember = 'BELUM'
+  }
+
   return { jendela, ember, gerbang, jendelaPenuh }
 }
 
