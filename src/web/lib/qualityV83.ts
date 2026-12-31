@@ -5,7 +5,7 @@ export function assessCashFlowQuality(p:{cfo:number|null;netIncomeParent:number|
  if(p.netIncomeParent!<=0)issues.push("Net income parent harus positif untuk rasio CFO/NI yang dapat ditafsirkan.");
  const cfoToNetIncome=p.netIncomeParent!>0?p.cfo!/p.netIncomeParent!:null;
  const freeCashFlow=p.cfo!-Math.abs(p.maintenanceCapex!);
- const ownerEarnings=p.netIncomeParent!+p.nonCashCharges!-Math.abs(p.maintenanceCapex!)-Math.abs(p.additionalWorkingCapital!);
+ const ownerEarnings=p.netIncomeParent!+p.nonCashCharges!-Math.abs(p.maintenanceCapex!)-p.additionalWorkingCapital!;
  return {status:issues.length?"INCOMPLETE":"COMPLETE",issues,cfoToNetIncome,freeCashFlow,ownerEarnings};
 }
 export function assessDividendSustainability(p:{dps:number|null;epsParent:number|null;cfo:number|null;dividendCashPaid:number|null;newDebtFunding:boolean|null;previousPeriodNewDebtFunding:boolean|null}):QualityResult&{payoutPct:number|null;cfoCoverage:number|null;automaticDisqualifier:boolean|null;warnings:string[]}{
