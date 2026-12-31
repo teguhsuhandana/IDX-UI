@@ -131,13 +131,14 @@ class UpsertIntegrationTests(unittest.TestCase):
 
 FUND_SOURCE = pathlib.Path("update_fundamental.py").read_text(encoding="utf-8")
 FUND_TREE = ast.parse(FUND_SOURCE)
-FUND_HELPER = next(
+FUND_HELPERS = [
     node for node in FUND_TREE.body
-    if isinstance(node, ast.FunctionDef) and node.name == "optional_finite_float"
-)
+    if isinstance(node, ast.FunctionDef) and node.name in {"optional_finite_float", "has_usable_fundamental_data"}
+]
 FUND_NAMESPACE = {"math": math}
-exec(compile(ast.Module(body=[FUND_HELPER], type_ignores=[]), "update_fundamental.py", "exec"), FUND_NAMESPACE)
+exec(compile(ast.Module(body=FUND_HELPERS, type_ignores=[]), "update_fundamental.py", "exec"), FUND_NAMESPACE)
 fund_optional_float = FUND_NAMESPACE["optional_finite_float"]
+has_usable_fundamental_data = FUND_NAMESPACE["has_usable_fundamental_data"]
 
 
 def extract_fund_upsert(table_name):
@@ -154,6 +155,11 @@ def extract_fund_upsert(table_name):
 
 
 class FundamentalUpdaterTests(unittest.TestCase):
+    def test_empty_mapped_fundamentals_are_not_counted_as_usable_data(self):
+        self.assertFalse(has_usable_fundamental_data({"pendapatan": None, "laba_bersih": None}))
+        self.assertTrue(has_usable_fundamental_data({"pendapatan": 100, "laba_bersih": None}))
+        self.assertTrue(has_usable_fundamental_data({"pendapatan": 0, "laba_bersih": None}))
+
     def test_optional_finite_float_rejects_non_finite_and_invalid_values(self):
         self.assertEqual(fund_optional_float("12.5"), 12.5)
         for value in (None, float("nan"), float("inf"), float("-inf"), "invalid", 10**10000):
