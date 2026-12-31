@@ -18,8 +18,8 @@ jobs:
       - run: pip install libsql-client
       - name: Apply additive migration and verify tables
         env:
-          TURSO_DATABASE_URL: \${{ secrets.TURSO_DATABASE_URL }}
-          TURSO_AUTH_TOKEN: \${{ secrets.TURSO_AUTH_TOKEN }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
         run: python tools/apply_turso_migration.py | tee migration-apply-report.json
       - name: Publish migration result
         if: always()
