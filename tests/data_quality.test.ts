@@ -60,3 +60,42 @@ test('restated financial statement requires review', () => {
 test('duplicate fiscal years are returned once in sorted order', () => {
   assert.deepEqual(findDuplicateFiscalYears([{ tahun: 2024 }, { tahun: 2023 }, { tahun: 2024 }, { tahun: 2023 }]), [2023, 2024])
 })
+
+import { assessBankMetricsQuality } from '../src/web/lib/dataQuality.ts'
+
+test('bank metrics are complete only with every sector metric and source label', () => {
+  const fields = ['net_income_parent', 'parent_equity', 'roe_pct', 'nim_pct', 'npl_gross_pct', 'car_pct', 'ldr_pct', 'cost_of_credit_pct']
+  const metrics = Object.fromEntries(fields.map((field, index) => [field, index + 1]))
+  const line_item_map = Object.fromEntries(fields.map((field) => [field, `Official report: ${field}`]))
+  const validasi = Object.fromEntries(fields.map((field) => [field, 'OK']))
+  const result = assessBankMetricsQuality({
+    kode: 'BBCA', tahun: 2024, sumber_ref: 'BCA AR FY2024 p. 20',
+    basis_laporan: 'KONSOLIDASI', status_audit: 'AUDITED',
+    metrics, line_item_map, validasi
+  })
+  assert.equal(result.status, 'COMPLETE')
+})
+
+test('bank metrics remain partial when CAR scope or Cost of Credit is unresolved', () => {
+  const fields = ['net_income_parent', 'parent_equity', 'roe_pct', 'nim_pct', 'npl_gross_pct', 'car_pct', 'ldr_pct', 'cost_of_credit_pct']
+  const metrics = Object.fromEntries(fields.map((field) => [field, field === 'car_pct' || field === 'cost_of_credit_pct' ? null : 1]))
+  const line_item_map = Object.fromEntries(fields.map((field) => [field, `Official report: ${field}`]))
+  const validasi = Object.fromEntries(fields.map((field) => [field, field === 'car_pct' || field === 'cost_of_credit_pct' ? 'MISSING_SOURCE' : 'OK']))
+  const result = assessBankMetricsQuality({
+    kode: 'BBCA', tahun: 2024, sumber_ref: 'BCA AR FY2024',
+    basis_laporan: 'KONSOLIDASI', status_audit: 'AUDITED',
+    metrics, line_item_map, validasi
+  })
+  assert.equal(result.status, 'PARTIAL')
+  assert.ok(result.issues.some((issue) => issue.includes('car_pct')))
+  assert.ok(result.issues.some((issue) => issue.includes('cost_of_credit_pct')))
+})
+
+test('bank metrics with unknown reporting basis are unusable', () => {
+  const result = assessBankMetricsQuality({
+    kode: 'BBCA', tahun: 2024, sumber_ref: 'BCA AR FY2024',
+    basis_laporan: 'TIDAK_DIKETAHUI', status_audit: 'AUDITED',
+    metrics: {}, line_item_map: {}, validasi: {}
+  })
+  assert.equal(result.status, 'UNUSABLE')
+})
