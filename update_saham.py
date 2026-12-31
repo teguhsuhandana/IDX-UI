@@ -16,6 +16,16 @@ def finite_float(value, default=0.0):
         return default
 
 
+def safe_ratio(numerator, denominator, default=0.0):
+    """Calculate a ratio without allowing invalid or infinite results downstream."""
+    try:
+        if not denominator:
+            return default
+        return finite_float(numerator / denominator, default)
+    except (TypeError, ValueError, OverflowError, ZeroDivisionError):
+        return default
+
+
 TURSO_URL = os.environ["TURSO_DATABASE_URL"].replace("libsql://", "https://")
 TURSO_TOKEN = os.environ["TURSO_AUTH_TOKEN"]
 client = libsql_client.create_client_sync(url=TURSO_URL, auth_token=TURSO_TOKEN)
@@ -100,11 +110,11 @@ def update_all():
             prev_p = finite_float(hist["Close"].iloc[-2], close_p) if len(hist) > 1 else close_p
             eps = finite_float(info.get("trailingEps"))
             bvps = finite_float(info.get("bookValue"))
-            per = finite_float(info.get("trailingPE")) or (close_p / eps if eps > 0 else 0)
-            pbv = finite_float(info.get("priceToBook")) or (close_p / bvps if bvps > 0 else 0)
-            roe = finite_float(info.get("returnOnEquity")) * 100
-            roa = finite_float(info.get("returnOnAssets")) * 100
-            npm = finite_float(info.get("profitMargins")) * 100
+            per = finite_float(info.get("trailingPE")) or safe_ratio(close_p, eps)
+            pbv = finite_float(info.get("priceToBook")) or safe_ratio(close_p, bvps)
+            roe = finite_float(finite_float(info.get("returnOnEquity")) * 100)
+            roa = finite_float(finite_float(info.get("returnOnAssets")) * 100)
+            npm = finite_float(finite_float(info.get("profitMargins")) * 100)
             der = finite_float(info.get("debtToEquity"))
 
             # Hitung DPS & Bulan Pembayaran Dividen 12 bulan terakhir
@@ -121,13 +131,13 @@ def update_all():
                     dps = finite_float(divs.tail(1).sum())
                     div_months = [int(divs.index[-1].month)]
 
-            div_yield = (dps / close_p * 100) if close_p > 0 else 0.0
+            div_yield = finite_float(safe_ratio(dps, close_p) * 100)
 
             # Rumus Harga Wajar (Gabungan Graham Number & Dividend Yield 7.5%)
-            graham = math.sqrt(22.5 * eps * bvps) if (eps > 0 and bvps > 0) else 0
-            yield_val = (dps / 0.075) if dps > 0 else 0
+            graham = finite_float(math.sqrt(finite_float(22.5 * eps * bvps))) if (eps > 0 and bvps > 0) else 0
+            yield_val = finite_float(safe_ratio(dps, 0.075)) if dps > 0 else 0
             if graham > 0 and yield_val > 0:
-                fair_value = (graham + yield_val) / 2
+                fair_value = finite_float((graham + yield_val) / 2)
             elif graham > 0:
                 fair_value = graham
             elif yield_val > 0:
@@ -135,15 +145,15 @@ def update_all():
             else:
                 fair_value = close_p
 
-            entry_price = fair_value * 0.75  # Target Entry Point di diskon 25%
-            mos_pct = ((fair_value - close_p) / fair_value * 100) if fair_value > 0 else 0.0
+            entry_price = finite_float(fair_value * 0.75)  # Target Entry Point di diskon 25%
+            mos_pct = finite_float(safe_ratio(fair_value - close_p, fair_value) * 100)
 
             def pct(days):
                 if len(hist) > days:
                     old = finite_float(hist["Close"].iloc[-days], float("nan"))
                     if not math.isfinite(old):
                         return 0
-                    return ((close_p - old) / old) * 100 if old else 0
+                    return finite_float(safe_ratio(close_p - old, old) * 100)
                 return 0
 
             client.execute(
@@ -184,8 +194,8 @@ def update_all():
                 [
                     f"{code}_{today_ts}", today_ts, code, info.get("longName", code),
                     finite_float(hist["Open"].iloc[-1]), finite_float(hist["High"].iloc[-1]),
-                    finite_float(hist["Low"].iloc[-1]), close_p, close_p - prev_p,
-                    finite_float(hist["Volume"].iloc[-1]), close_p * finite_float(hist["Volume"].iloc[-1])
+                    finite_float(hist["Low"].iloc[-1]), close_p, finite_float(close_p - prev_p),
+                    finite_float(hist["Volume"].iloc[-1]), finite_float(close_p * finite_float(hist["Volume"].iloc[-1]))
                 ]
             )
             print(f"[OK] {code} | Harga: {close_p:,.0f} | Wajar: {fair_value:,.0f} | MoS: {mos_pct:.1f}%")
