@@ -860,21 +860,26 @@ export default async function handler(req: any, res: any) {
     const body = readBody(req)
 
     if (path === '/api/sqp-v83/analysis' && method === 'POST') {
+      let input: any
+      let result: any
       try {
-        const input = body?.analysis ?? body
-        const result = runSqpV83Analysis(input)
-        const id = newId('sqp83')
-        const createdAt = new Date().toISOString()
-        const score = result.score.score
-        await db.execute({
-          sql: 'INSERT INTO sqp_v83_analysis_history (id, kode, as_of, status, score, decision, input_json, report_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-          args: [id, result.kode, result.asOf, result.status, score, result.decision.decision, JSON.stringify(input), JSON.stringify(result), createdAt]
-        })
-        return res.status(200).json({ ok: true, id, result })
+        input = body?.analysis ?? body
+        result = runSqpV83Analysis(input)
       } catch (e: any) {
-        console.error('[api/sqp-v83/analysis] gagal', e)
         return res.status(400).json({ error: e?.message || 'Input analisis V8.3 tidak valid' })
       }
+      const id = newId('sqp83')
+      const createdAt = new Date().toISOString()
+      try {
+        await db.execute({
+          sql: 'INSERT INTO sqp_v83_analysis_history (id, kode, as_of, status, score, decision, input_json, report_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          args: [id, result.kode, result.asOf, result.status, result.score.score, result.decision.decision, JSON.stringify(input), JSON.stringify(result), createdAt]
+        })
+      } catch (e) {
+        console.error('[api/sqp-v83/analysis] tabel histori belum siap', e)
+        return res.status(503).json({ error: 'Analisis berhasil dihitung tetapi belum tersimpan. Tabel histori V8.3 belum tersedia; migration belum diterapkan.' })
+      }
+      return res.status(200).json({ ok: true, id, result })
     }
 
     if (path === '/api/manual' && method === 'POST') {
