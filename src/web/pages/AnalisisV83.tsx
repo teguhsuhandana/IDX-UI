@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { adminWrite } from '../lib/api';
+import { adminRead, adminWrite } from '../lib/api';
 import { Card, ErrorBox } from '../components/ui';
 
 type Result={kode:string;asOf:string;status:string;score:{score:number|null;band:string|null;confidence:string|null};valuation:{bear:number|null;base:number|null;bull:number|null;mos:{base:number|null};issues:string[]};decision:{decision:string;reason:string};disqualifier:{overall:string};report:{complete:boolean;missing:string[]}};
@@ -30,7 +30,7 @@ export default function AnalisisV83(){
  const [error,setError]=useState<string|null>(null);
  const [busy,setBusy]=useState(false);
  const [kode,setKode]=useState("BBCA");
- async function loadHistory(code=kode){try{const r=await fetch('/api/sqp-v83/history?code='+encodeURIComponent(code));const j=await r.json();if(!r.ok)throw new Error(j.error||'Gagal membaca histori');setHistory(j.data||[]);}catch(e){setError(e instanceof Error?e.message:'Gagal membaca histori');}}
+ async function loadHistory(code=kode){try{const j=await adminRead<{data:any[]}>('/api/sqp-v83/history?code='+encodeURIComponent(code));setHistory(j.data||[]);}catch(e){setError(e instanceof Error?e.message:'Gagal membaca histori');}}
  async function submit(){setBusy(true);setError(null);setResult(null);try{const payload=JSON.parse(raw);const j=await adminWrite<{ok:boolean;result:Result}>('POST','/api/sqp-v83/analysis',payload);setResult(j.result);setKode(j.result.kode);await loadHistory(j.result.kode);}catch(e){setError(e instanceof Error?e.message:'Input tidak valid');}finally{setBusy(false);}}
  return <div className="space-y-5">
   <div><h1 className="text-2xl font-bold text-white">SQP-ID Institutional V8.3</h1><p className="text-sm text-slate-400">Workbench analisis berbasis bukti. Data UNKNOWN tetap menahan keputusan; tidak ada verdict beli otomatis dari input yang belum lengkap.</p></div>
