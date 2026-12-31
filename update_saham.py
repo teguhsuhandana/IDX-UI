@@ -133,23 +133,23 @@ def update_all():
 
             # Hitung DPS & Bulan Pembayaran Dividen 12 bulan terakhir
             divs = tk.dividends
-            dps = 0.0
-            div_months = []
+            dps = None
+            div_months = None
             if divs is not None and not divs.empty:
                 one_yr_ago = datetime.datetime.now(divs.index.tz) - datetime.timedelta(days=370)
                 recent_divs = divs[divs.index >= one_yr_ago]
                 if not recent_divs.empty:
-                    dps = finite_float(recent_divs.sum())
+                    dps = finite_float(recent_divs.sum(), None)
                     div_months = sorted(list(set([int(d.month) for d in recent_divs.index])))
                 else:
-                    dps = finite_float(divs.tail(1).sum())
+                    dps = finite_float(divs.tail(1).sum(), None)
                     div_months = [int(divs.index[-1].month)]
 
-            div_yield = finite_float(safe_ratio(dps, close_p) * 100)
+            div_yield = finite_float(safe_ratio(dps, close_p) * 100, None) if dps is not None else None
 
             # Rumus Harga Wajar (Gabungan Graham Number & Dividend Yield 7.5%)
             graham = finite_float(math.sqrt(finite_float(22.5 * eps * bvps))) if (eps > 0 and bvps > 0) else 0
-            yield_val = finite_float(safe_ratio(dps, 0.075)) if dps > 0 else 0
+            yield_val = finite_float(safe_ratio(dps, 0.075)) if dps is not None and dps > 0 else 0
             if graham > 0 and yield_val > 0:
                 fair_value = finite_float((graham + yield_val) / 2)
             elif graham > 0:
@@ -159,7 +159,7 @@ def update_all():
             else:
                 fair_value = close_p
 
-            valuation_valid = eps > 0 and bvps > 0 or dps > 0
+            valuation_valid = (eps > 0 and bvps > 0) or (dps is not None and dps > 0)
             entry_price = finite_float(fair_value * 0.75) if valuation_valid else None  # Target Entry Point di diskon 25%
             mos_pct = finite_float(safe_ratio(fair_value - close_p, fair_value) * 100) if valuation_valid else None
             stored_fair_value = fair_value if valuation_valid else None
@@ -168,9 +168,9 @@ def update_all():
                 if len(hist) > days:
                     old = finite_float(hist["Close"].iloc[-days], float("nan"))
                     if not math.isfinite(old):
-                        return 0
-                    return finite_float(safe_ratio(close_p - old, old) * 100)
-                return 0
+                        return None
+                    return finite_float(safe_ratio(close_p - old, old) * 100, None)
+                return None
 
             client.execute(
                 """
@@ -186,11 +186,15 @@ def update_all():
                     roe=COALESCE(excluded.roe, stock_screener.roe), roa=COALESCE(excluded.roa, stock_screener.roa),
                     npm=COALESCE(excluded.npm, stock_screener.npm), der=COALESCE(excluded.der, stock_screener.der),
                     eps=COALESCE(excluded.eps, stock_screener.eps), bvps=COALESCE(excluded.bvps, stock_screener.bvps),
-                    dps=excluded.dps, div_yield=excluded.div_yield, div_months=excluded.div_months,
+                    dps=COALESCE(excluded.dps, stock_screener.dps),
+                    div_yield=COALESCE(excluded.div_yield, stock_screener.div_yield),
+                    div_months=COALESCE(excluded.div_months, stock_screener.div_months),
                     fair_value=COALESCE(excluded.fair_value, stock_screener.fair_value),
                     entry_price=COALESCE(excluded.entry_price, stock_screener.entry_price),
                     mos_pct=COALESCE(excluded.mos_pct, stock_screener.mos_pct),
-                    week4_pc=excluded.week4_pc, week26_pc=excluded.week26_pc, week52_pc=excluded.week52_pc
+                    week4_pc=COALESCE(excluded.week4_pc, stock_screener.week4_pc),
+                    week26_pc=COALESCE(excluded.week26_pc, stock_screener.week26_pc),
+                    week52_pc=COALESCE(excluded.week52_pc, stock_screener.week52_pc)
                 """,
                 [
                     code, info.get("longName", code), info.get("industry", "Umum"),
@@ -224,7 +228,9 @@ def update_all():
                      if optional_finite_float(hist["Volume"].iloc[-1]) is not None else None)
                 ]
             )
-            print(f"[OK] {code} | Harga: {close_p:,.0f} | Wajar: {fair_value:,.0f} | MoS: {mos_pct:.1f}%")
+            fair_value_label = f"{fair_value:,.0f}" if valuation_valid else "belum tersedia"
+            mos_label = f"{mos_pct:.1f}%" if mos_pct is not None else "belum tersedia"
+            print(f"[OK] {code} | Harga: {close_p:,.0f} | Wajar: {fair_value_label} | MoS: {mos_label}")
             time.sleep(0.25)
         except Exception as e:
             print(f"[SKIP] {code}: {e}")
