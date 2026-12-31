@@ -2,7 +2,7 @@ import { useParams, Link } from 'react-router-dom'
 import { useState } from 'react'
 import { useDashboard } from '../lib/useDashboard'
 import { useWatchlist } from '../lib/useWatchlist'
-import { useFundamental } from '../lib/useFundamental'
+import { hasCompleteFundamentalLineage, useFundamental }
 import { evaluasiGerbang, isBank, type Status } from '../lib/gates'
 import FormManual from '../components/FormManual'
 import { rp, pct, num } from '../lib/format'
@@ -30,28 +30,8 @@ export default function DetailSaham() {
     )
   }
 
-  const qualityFields = ['laba_bersih', 'ebit', 'dna', 'cfo', 'capex', 'ekuitas', 'utang', 'kas', 'saham']
-  const qualityRows = fund.data?.dataQuality ?? []
-  const annualWindow = [...(fund.data?.tahunan ?? [])].sort((a, b) => a.tahun - b.tahun).slice(-4)
-  const qualityByYear = new Map(qualityRows.map((q) => [q.tahun, q] as const))
-  const annualQualityComplete = annualWindow.length === 4 && annualWindow.every((row) => {
-    const q = qualityByYear.get(row.tahun)
-    return !!q && !!q.periodeAkhir && !!q.mataUang && !!q.skala && q.skala > 0
-      && q.basisLaporan !== 'TIDAK_DIKETAHUI'
-      && ['AUDITED', 'UNAUDITED'].includes(q.statusAudit)
-      && !!q.sumberRef
-      && qualityFields.every((field) => !!q.lineItemMap[field] && q.validasi[field] === 'OK')
-  })
-  const dividendsInWindow = (fund.data?.dividen ?? []).filter((d) => annualWindow.some((y) => d.tanggal.slice(0, 4) === String(y.tahun)))
-  const dividendQualityByDate = new Map((fund.data?.dividendQuality ?? []).map((q) => [q.tanggal, q] as const))
-  const dividendsQualityComplete = dividendsInWindow.every((d) => {
-    const q = dividendQualityByDate.get(d.tanggal)
-    return !!q && q.adjustmentBasis !== 'UNKNOWN' && !!q.sumberRef && q.validasi.jumlah === 'OK'
-  })
-  const dataQualityComplete = !!fund.data
-    && fund.data.dataQualityStatus === 'METADATA_AVAILABLE'
-    && annualQualityComplete
-    && dividendsQualityComplete
+  const dataQualityComplete = hasCompleteFundamentalLineage(fund.data)
+
   const hasilGerbang = fund.data
     ? evaluasiGerbang({
         tahunan: fund.data.tahunan, dividen: fund.data.dividen, harga: s.close,
