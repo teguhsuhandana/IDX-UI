@@ -21,7 +21,7 @@ jobs:
         env:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
-        run: node tools/apply_turso_migration.mjs | tee migration-apply-report.json
+        run: set -o pipefail; node tools/apply_turso_migration.mjs | tee migration-apply-report.json
       - name: Publish migration result
         if: always()
         run: |
