@@ -1,0 +1,27 @@
+name: Inspect live Turso schema (read only)
+on:
+  workflow_dispatch:
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install libsql-client
+      - name: Read live schema metadata only
+        env:
+          TURSO_DATABASE_URL: \${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: \${{ secrets.TURSO_AUTH_TOKEN }}
+        run: python tools/inspect_live_turso_schema.py | tee schema-report.json
+      - name: Publish sanitized schema report
+        if: always()
+        run: |
+          echo '### Live Turso schema inspection (read-only)' >> "$GITHUB_STEP_SUMMARY"
+          if [ -f schema-report.json ]; then
+            echo 'Only table names, columns, primary/unique keys and foreign-key metadata are included; no financial row data or secrets.' >> "$GITHUB_STEP_SUMMARY"
+            cat schema-report.json >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Schema inspection did not produce a report. Check whether TURSO_DATABASE_URL and TURSO_AUTH_TOKEN repository secrets exist.' >> "$GITHUB_STEP_SUMMARY"
+          fi
