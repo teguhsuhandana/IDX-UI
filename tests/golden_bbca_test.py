@@ -36,6 +36,10 @@ class BbcaFy2024GoldenTest(unittest.TestCase):
         self.assertEqual(m["ldr_pct"], 78.4)
         self.assertEqual(m["car_status"], "SCOPE_CONFLICT_REQUIRES_RECONCILIATION")
         self.assertIsNone(m["cost_of_credit_pct"])
+        f = self.data["annual_financials"]
+        self.assertEqual(f["total_liabilities"], 1_177_403_108)
+        self.assertEqual(f["temporary_syirkah_funds"], 9_063_133)
+        self.assertEqual(f["total_liabilities_and_temporary_syirkah_funds"], 1_186_466_241)
 
     def test_no_xbrl_reconciliation_is_claimed(self):
         self.assertEqual(
