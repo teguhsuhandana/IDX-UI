@@ -565,7 +565,7 @@ export default async function handler(req: any, res: any) {
         const qualityByCodeYear = new Map<string, any>()
         for (const q of qualityRows) qualityByCodeYear.set(`${q.kode}:${q.tahun}`, q)
         const dividendQualityByCodeDate = new Map<string, any>()
-        for (const q of dividendQualityRows) dividendQualityByDate.set(`${q.kode}:${q.tanggal}`, q)
+        for (const q of dividendQualityRows) dividendQualityByCodeDate.set(`${q.kode}:${q.tanggal}`, q)
         const bankQualityByCodeYear = new Map<string, any>()
         for (const q of bankQualityRows) bankQualityByCodeYear.set(`${q.kode}:${q.tahun}`, q)
         const num = (v: any) => (v === null || v === undefined ? null : Number(v))
