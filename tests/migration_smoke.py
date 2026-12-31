@@ -55,6 +55,13 @@ def main() -> None:
     else:
         raise AssertionError("annual metadata foreign key did not reject orphan row")
 
+    try:
+        db.execute("INSERT INTO fund_bank_metrics_quality (kode, tahun) VALUES ('XXXX', 2025)")
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError("bank metrics foreign key did not reject orphan row")
+
     db.commit()
     print("PASS: migration syntax, idempotency, defaults, and composite foreign keys")
     db.close()
