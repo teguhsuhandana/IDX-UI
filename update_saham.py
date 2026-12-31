@@ -105,16 +105,21 @@ for e in EMITEN:
 
 def update_all():
     today_ts = int(datetime.datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
+    stats = {"total": len(TICKERS), "ok": 0, "skip": 0, "no_history": 0}
     for code in TICKERS:
         try:
             tk = yf.Ticker(f"{code}.JK")
             info = tk.info or {}
             hist = tk.history(period="1y")
-            if hist.empty:
+            if hist is None or hist.empty:
+                stats["skip"] += 1
+                stats["no_history"] += 1
+                print(f"[SKIP] {code}: riwayat harga kosong")
                 continue
 
             close_p = finite_float(hist["Close"].iloc[-1], float("nan"))
             if not math.isfinite(close_p) or close_p <= 0:
+                stats["skip"] += 1
                 print(f"[SKIP] {code}: harga penutupan tidak valid")
                 continue
             prev_p = finite_float(hist["Close"].iloc[-2], close_p) if len(hist) > 1 else close_p
@@ -236,10 +241,25 @@ def update_all():
             fair_value_label = f"{fair_value:,.0f}" if valuation_valid else "belum tersedia"
             mos_label = f"{mos_pct:.1f}%" if mos_pct is not None else "belum tersedia"
             print(f"[OK] {code} | Harga: {close_p:,.0f} | Wajar: {fair_value_label} | MoS: {mos_label}")
+            stats["ok"] += 1
             time.sleep(0.25)
         except Exception as e:
-            print(f"[SKIP] {code}: {e}")
+            stats["skip"] += 1
+            print(f"[SKIP] {code}: {str(e)[:200]}")
+
+    stats["other_skip"] = stats["skip"] - stats["no_history"]
+    print(
+        "REKAP PEMBARUAN: "
+        f"TOTAL={stats['total']} OK={stats['ok']} SKIP={stats['skip']} "
+        f"TANPA_RIWAYAT={stats['no_history']} GAGAL_LAIN={stats['other_skip']}"
+    )
+    return stats
+
 
 if __name__ == "__main__":
-    update_all()
-    client.close()
+    try:
+        result = update_all()
+        if result["ok"] == 0:
+            raise SystemExit("Updater gagal: tidak ada satu pun emiten berhasil diperbarui.")
+    finally:
+        client.close()
