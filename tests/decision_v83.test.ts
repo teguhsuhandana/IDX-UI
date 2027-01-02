@@ -1,0 +1,12 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { decideSqpV83 } from "../src/web/lib/decisionV83.ts";
+import { calculateSqpV83,SQP_DIMENSIONS } from "../src/web/lib/scoringV83.ts";
+const score=(value:number)=>calculateSqpV83(Object.fromEntries(SQP_DIMENSIONS.map(key=>[key,{score:value,rationale:"Evidence reviewed",evidenceRefs:["source"]}])) as never,"HIGH");
+const valuation=(mos:number)=>({status:"COMPLETE" as const,bear:70,base:100,bull:120,weights:{PER:1},mos:{bear:mos,base:mos,bull:mos},issues:[]});
+test("active disqualifier always yields AVOID",()=>assert.equal(decideSqpV83({score:score(99),valuation:valuation(60),disqualifierOverall:"AVOID",disqualifiers:[]}).decision,"AVOID"));
+test("recovery requires full rescreen",()=>assert.equal(decideSqpV83({score:score(90),valuation:valuation(40),disqualifierOverall:"RE_SCREEN_REQUIRED",disqualifiers:[]}).decision,"BELUM BISA DIUJI"));
+test("high score and high MOS can produce STRONG BUY",()=>assert.equal(decideSqpV83({score:score(85),valuation:valuation(35),disqualifierOverall:"NO_TRIGGER_DETECTED",disqualifiers:[]}).decision,"STRONG BUY"));
+test("MOS below confidence floor blocks BUY",()=>assert.equal(decideSqpV83({score:score(90),valuation:valuation(14),disqualifierOverall:"NO_TRIGGER_DETECTED",disqualifiers:[]}).decision,"HOLD"));
+test("low score cannot be rescued by high MOS",()=>assert.equal(decideSqpV83({score:score(35),valuation:valuation(60),disqualifierOverall:"NO_TRIGGER_DETECTED",disqualifiers:[]}).decision,"AVOID"));
+test("unknown disqualifier blocks decision",()=>assert.equal(decideSqpV83({score:score(95),valuation:valuation(60),disqualifierOverall:"DATA_TIDAK_CUKUP",disqualifiers:[]}).decision,"BELUM BISA DIUJI"));

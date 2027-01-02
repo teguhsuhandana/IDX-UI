@@ -1,0 +1,10 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { blendFairValue, justifiedBankPbv, bankFairValueRange } from "../src/web/lib/valuationV83.ts";
+const methods=[{method:"PER" as const,eligible:true,weight:.6,bear:80,base:100,bull:120,rationale:"Normalized EPS and peer/historical multiple.",evidenceRefs:["annual-report:p10"]},{method:"DCF" as const,eligible:true,weight:.4,bear:70,base:110,bull:130,rationale:"Sourced FCFF and WACC.",evidenceRefs:["model:DCF-v1"]},{method:"DDM" as const,eligible:false,weight:0,bear:null,base:null,bull:null,rationale:"Payout not sufficiently sustainable.",evidenceRefs:["dividend:coverage"]}];
+test("blended fair value uses only eligible methods and computes MOS",()=>{const r=blendFairValue(methods,80);assert.equal(r.status,"COMPLETE");assert.equal(r.base,104);assert.equal(r.mos.base, (24/104)*100)});
+test("missing evidence or invalid weights blocks fair value",()=>{const r=blendFairValue([{...methods[0]!,evidenceRefs:[]}],80);assert.equal(r.status,"INCOMPLETE");assert.equal(r.base,null)});
+test("eligible weights must sum to 100%",()=>{const r=blendFairValue([{...methods[0]!,weight:.7}],80);assert.equal(r.status,"INCOMPLETE")});
+test("bank justified PBV rejects CoE <= growth",()=>assert.equal(justifiedBankPbv(15,10,10).valid,false));
+test("bank PBV formula is ROE-CoE-growth linked",()=>{const r=justifiedBankPbv(18,12,5);assert.equal(r.valid,true);assert.equal(r.pbv,13/7)});
+test("bank range rejects unordered scenarios",()=>{const r=bankFairValueRange({bvps:100,bear:{roe:20,coe:11,growth:5},base:{roe:15,coe:12,growth:5},bull:{roe:10,coe:13,growth:4}});assert.equal(r.valid,false)});

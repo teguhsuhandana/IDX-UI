@@ -6,10 +6,11 @@ type Gerbang = { id: string; nama: string; status: string; nilai: string; catata
 type Hasil = {
   kode: string; nama: string; sektor: string; harga: number | null; bank: boolean
   jendelaPenuh: boolean; ember: string; gerbang: Gerbang[]; gagal: string[]; belum: string[]; lolosOtomatis: boolean
+  dataQualityComplete?: boolean; dataQualityIssues?: string[]
 }
 type Data = {
   sumber: string
-  ringkasan: { diuji: number; jendelaPenuh: number; lolosOtomatis: number; lolosLengkap: number; gagalSatu: number }
+  ringkasan: { diuji: number; jendelaPenuh: number; lolosOtomatis: number; lolosLengkap: number; gagalSatu: number; dataQualityIncomplete?: number }
   distribusi: Record<string, { LOLOS: number; GAGAL: number; BELUM: number }>
   hasil: Hasil[]
 }
@@ -35,12 +36,15 @@ export default function PenyaringGerbang() {
   return (
     <div className="space-y-6">
       <Card title="Penyaring gerbang otomatis" sub={d.sumber}>
+        <div className="mb-3 text-right"><Link to="/sqp-id-v83" className="text-xs text-amber-400 hover:underline">Buka workbench SQP-ID V8.3 →</Link></div>
         <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
           <Stat label="Emiten diuji" value={String(d.ringkasan.diuji)} sub="Punya data laporan" />
           <Stat label="Jendela penuh (4 th)" value={String(d.ringkasan.jendelaPenuh)} sub="Syarat minimum untuk beli" />
           <Stat label="Lolos semua gerbang otomatis" value={String(d.ringkasan.lolosOtomatis)} tone={d.ringkasan.lolosOtomatis > 0 ? 'pos' : 'neg'} sub="Masih perlu G7 dan Q1 manual" />
           <Stat label="Lolos lengkap (termasuk G7 & Q1)" value={String(d.ringkasan.lolosLengkap)} tone={d.ringkasan.lolosLengkap > 0 ? "pos" : "neg"} sub="Semua gerbang lolos" />
+          <Stat label="Data belum terverifikasi" value={String(d.ringkasan.dataQualityIncomplete ?? 0)} tone="gold" sub="Belum boleh diberi verdict finansial" />
           <Stat label="Gagal tepat satu gerbang" value={String(d.ringkasan.gagalSatu)} tone="gold" sub="Kandidat untuk ditinjau" />
+          {(d.ringkasan.dataQualityIncomplete ?? 0) > 0 && <p className="col-span-full rounded-lg border border-amber-700/60 bg-amber-950/20 p-3 text-sm text-amber-200">Sebagian data Yahoo belum memiliki bukti mata uang, skala, basis laporan, status audit, atau penyesuaian aksi korporasi. Sistem menahan LOLOS/GAGAL sampai metadata tersebut tersedia; angka yang belum jelas tidak ditebak.</p>}
         </div>
       </Card>
 

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SYNTHETIC TEST FIXTURE: namespace/context structure only; NOT official BBCA XBRL facts. -->
+<xbrli:xbrl xmlns:xbrli="http://www.xbrl.org/2003/instance" xmlns:iso4217="http://www.xbrl.org/2003/iso4217" xmlns:bbca="https://example.test/bbca">
+ <xbrli:context id="FY2024"><xbrli:entity><xbrli:identifier scheme="https://www.idx.co.id">BBCA</xbrli:identifier></xbrli:entity><xbrli:period><xbrli:startDate>2024-01-01</xbrli:startDate><xbrli:endDate>2024-12-31</xbrli:endDate></xbrli:period></xbrli:context>
+ <xbrli:context id="FY2024Parent"><xbrli:entity><xbrli:identifier scheme="https://www.idx.co.id">BBCA</xbrli:identifier></xbrli:entity><xbrli:period><xbrli:startDate>2024-01-01</xbrli:startDate><xbrli:endDate>2024-12-31</xbrli:endDate></xbrli:period><xbrli:scenario><bbca:ConsolidatedOrParentAxis>bbca:ParentMember</bbca:ConsolidatedOrParentAxis></xbrli:scenario></xbrli:context>
+ <xbrli:unit id="IDR"><xbrli:measure>iso4217:IDR</xbrli:measure></xbrli:unit>
+ <bbca:Revenue contextRef="FY2024" unitRef="IDR" decimals="-6">123456789000</bbca:Revenue>
+ <bbca:ProfitLoss contextRef="FY2024Parent" unitRef="IDR" decimals="-6">54836305000</bbca:ProfitLoss>
+</xbrli:xbrl>

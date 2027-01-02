@@ -1,4 +1,6 @@
 import { createClient } from '@libsql/client'
+import { assessAnnualDataQuality, assessBankMetricsQuality } from '../src/web/lib/dataQuality.ts'
+import { runSqpV83Analysis } from '../src/web/lib/sqpV83Service.ts'
 // Mesin gerbang SQP-ID (salinan dari src/web/lib/gates.ts; dijaga sinkron). Disalin ke sini agar API berdiri sendiri.
 // Evaluator gerbang SQP-ID V8.5 dari data tahunan. Pure function: mudah diuji.
 // Data yang tidak tersedia = BELUM BISA DIUJI (P5). Tidak pernah diisi dari perkiraan.
@@ -47,6 +49,7 @@ function dpsPerTahun(div: Dividen[]): Map<number, number> {
 
 export function evaluasiGerbang(p: {
   tahunan: Tahunan[]; dividen: Dividen[]; harga: number | null; sbnPct: number; bank?: boolean; manual?: Manual | null
+  dataQualityComplete?: boolean; bankRoePct?: number | null
 }): Hasil {
   const bank = !!p.bank
   const rows = urut(p.tahunan)
@@ -180,8 +183,8 @@ export function evaluasiGerbang(p: {
   const roeOtomatis = roeTahun.every(Number.isFinite) && roeTahun.length >= 1
     ? roeTahun.reduce((a, b) => a + b, 0) / roeTahun.length : null
   if (bank) {
-    const nilai = ok(mg?.roic) ? mg!.roic! : roeOtomatis
-    const sumber = ok(mg?.roic) ? 'input manual' : 'otomatis, rata-rata'
+    const nilai = ok(p.bankRoePct) ? p.bankRoePct! : ok(mg?.roic) ? mg!.roic! : roeOtomatis
+    const sumber = ok(p.bankRoePct) ? 'laporan bank tervalidasi' : ok(mg?.roic) ? 'input manual' : 'otomatis, rata-rata'
     if (!ok(nilai)) gerbang.push(g('Q1', 'ROE >= 15% (aturan bank)', 'BELUM BISA DIUJI', '', 'Butuh laba dan ekuitas tiap tahun'))
     else gerbang.push(g('Q1', 'ROE >= 15% (aturan bank)', nilai >= 15 ? 'LOLOS' : 'GAGAL', `ROE ${fmt(nilai)}% (${sumber})`, 'Pedoman V8.5 untuk bank'))
   } else {
@@ -205,6 +208,15 @@ export function evaluasiGerbang(p: {
     const roe = lastRow && ok(lastRow.laba_bersih) && ok(lastRow.ekuitas) && lastRow.ekuitas > 0 ? (lastRow.laba_bersih / lastRow.ekuitas) * 100 : NaN
     if (payAvg >= 50) ember = 'A'
     else if (roe >= 15 && cagrVal >= 8) ember = 'B'
+  }
+  if (p.dataQualityComplete === false) {
+    for (const item of gerbang) {
+      item.status = 'BELUM BISA DIUJI'
+      item.catatan = item.catatan
+        ? `Kualitas/provenance data belum lengkap. ${item.catatan}`
+        : 'Kualitas/provenance data belum lengkap; hasil finansial belum boleh dinyatakan LOLOS/GAGAL.'
+    }
+    ember = 'BELUM'
   }
   return { jendela, ember, gerbang, jendelaPenuh }
 }
@@ -466,6 +478,18 @@ export default async function handler(req: any, res: any) {
 
     // ----- BACA (publik) -----
     if (method === 'GET') {
+      if (path === '/api/sqp-v83/history') {
+        if (!ADMIN_KEY || req.headers?.['x-admin-key'] !== ADMIN_KEY) return res.status(401).json({ error: 'Kunci admin diperlukan untuk membuka histori analisis.' })
+        const code = (url.searchParams.get('code') || '').trim().toUpperCase()
+        if (!/^[A-Z]{3,5}$/.test(code)) return res.status(400).json({ error: 'Kode emiten tidak valid' })
+        try {
+          const rows = await db.execute({ sql: 'SELECT id, kode, as_of, status, score, decision, report_json, created_at FROM sqp_v83_analysis_history WHERE kode = ? ORDER BY created_at DESC LIMIT 30', args: [code] })
+          return res.status(200).json({ data: rows.rows.map((r: any) => ({ ...r, report: (() => { try { return JSON.parse(String(r.report_json || '{}')) } catch { return null } })() })) })
+        } catch (e) {
+          console.error('[api/sqp-v83/history] schema belum siap', e)
+          return res.status(503).json({ error: 'Tabel histori V8.3 belum tersedia. Migration perlu diterapkan setelah audit schema database.' })
+        }
+      }
       if (path === '/api/candidates') {
         return res.status(200).json({ data: await loadStocks() })
       }
@@ -541,6 +565,22 @@ export default async function handler(req: any, res: any) {
         const byCode = new Map(stocks.map((x: any) => [x.code, x]))
         const fRows = await loadRows('SELECT * FROM fund_tahunan ORDER BY kode ASC, tahun ASC')
         const dRows = await loadRows('SELECT kode, tanggal, jumlah FROM fund_dividen')
+        let qualityRows: any[] = []
+        let dividendQualityRows: any[] = []
+        let bankQualityRows: any[] = []
+        try {
+          qualityRows = await loadRows('SELECT * FROM fund_tahunan_quality')
+          dividendQualityRows = await loadRows('SELECT * FROM fund_dividen_quality')
+          bankQualityRows = await loadRows('SELECT * FROM fund_bank_metrics_quality')
+        } catch (e) {
+          console.warn('[api/screener] lineage/sector metadata unavailable; financial verdicts will be held', e)
+        }
+        const qualityByCodeYear = new Map<string, any>()
+        for (const q of qualityRows) qualityByCodeYear.set(`${q.kode}:${q.tahun}`, q)
+        const dividendQualityByCodeDate = new Map<string, any>()
+        for (const q of dividendQualityRows) dividendQualityByCodeDate.set(`${q.kode}:${q.tanggal}`, q)
+        const bankQualityByCodeYear = new Map<string, any>()
+        for (const q of bankQualityRows) bankQualityByCodeYear.set(`${q.kode}:${q.tahun}`, q)
         const num = (v: any) => (v === null || v === undefined ? null : Number(v))
         const tahunanMap = new Map<string, Tahunan[]>()
         for (const r of fRows) {
@@ -574,8 +614,58 @@ export default async function handler(req: any, res: any) {
           const dividen = dividenMap.get(kode) ?? []
           const harga = st.close > 0 ? st.close : null
           const bank = isBank(st.industry)
-          const g = evaluasiGerbang({ tahunan, dividen, harga, sbnPct: SBN_DASAR, bank, manual: manualMap.get(kode) ?? null })
-          const d = valuasiDdm({ tahunan, dividen, harga, kePersen: KE_DASAR_PERSEN })
+          const annualWindow = [...tahunan].sort((a, b) => a.tahun - b.tahun).slice(-JENDELA)
+          const requiredFields = bank ? ['laba_bersih', 'ekuitas', 'saham'] : ['laba_bersih', 'saham', 'cfo', 'capex', 'ekuitas', 'utang', 'kas', 'ebit', 'dna']
+          const parseObject = (value: any) => {
+            try { return typeof value === 'string' ? JSON.parse(value || '{}') : (value ?? {}) } catch { return {} }
+          }
+          const annualQuality = annualWindow.map((row) => {
+            const q = qualityByCodeYear.get(`${kode}:${row.tahun}`)
+            if (!q) return { status: 'UNUSABLE', issues: ['Metadata lineage tahunan tidak tersedia'] }
+            return assessAnnualDataQuality({
+              kode, tahun: row.tahun, periode_akhir: q.periode_akhir ?? null,
+              sumber: 'yfinance', sumber_ref: q.sumber_ref ?? null,
+              diambil: q.diperbarui ?? null, mata_uang: q.mata_uang ?? null,
+              skala: num(q.skala), basis_laporan: q.basis_laporan ?? 'TIDAK_DIKETAHUI',
+              status_audit: q.status_audit ?? 'UNKNOWN',
+              line_item_map: parseObject(q.line_item_map), validasi: parseObject(q.validasi),
+              values: row as unknown as Record<string, number | null>
+            }, requiredFields)
+          })
+          const relevantDividendRows = dRows.filter((r: any) => String(r.kode) === kode && annualWindow.some((y) => String(r.tanggal).slice(0, 4) === String(y.tahun)))
+          const dividendsComplete = relevantDividendRows.every((r: any) => {
+            const q = dividendQualityByCodeDate.get(`${kode}:${r.tanggal}`)
+            return !!q && !!q.adjustment_basis && q.adjustment_basis !== 'UNKNOWN'
+          })
+          const bankAnnualQuality = bank ? annualWindow.map((row) => {
+            const q = bankQualityByCodeYear.get(`${kode}:${row.tahun}`)
+            if (!q) return { status: 'UNUSABLE', issues: [`Data bank ${row.tahun}: NIM, NPL, CAR, LDR, ROE, Cost of Credit dan laba/ekuitas induk belum tersedia`] }
+            const quality = assessBankMetricsQuality({
+              kode, tahun: row.tahun, sumber_ref: q.sumber_ref ?? null,
+              basis_laporan: q.basis_laporan ?? 'TIDAK_DIKETAHUI', status_audit: q.status_audit ?? 'UNKNOWN',
+              metrics: parseObject(q.metrics), line_item_map: parseObject(q.line_item_map), validasi: parseObject(q.validasi)
+            })
+            return quality
+          }) : []
+          const bankQualityComplete = !bank || (bankAnnualQuality.length === JENDELA && bankAnnualQuality.every((q) => q.status === 'COMPLETE'))
+          const dataQualityComplete = annualWindow.length === JENDELA &&
+            annualQuality.every((q) => q.status === 'COMPLETE') && dividendsComplete && bankQualityComplete
+          const g = evaluasiGerbang({
+            tahunan, dividen, harga, sbnPct: SBN_DASAR, bank,
+            manual: manualMap.get(kode) ?? null, dataQualityComplete,
+            bankRoePct: bank ? (() => {
+              const q = bankQualityByCodeYear.get(`${kode}:${annualWindow[annualWindow.length - 1]?.tahun}`)
+              const metrics = parseObject(q?.metrics)
+              const validation = parseObject(q?.validasi)
+              const value = num(metrics.roe_pct)
+              return validation.roe_pct === 'OK' ? value : null
+            })() : null
+          })
+          const d = !dataQualityComplete
+            ? { valid: false, alasan: 'Provenance fundamental/dividen belum lengkap; valuasi ditahan.', dpsBerkelanjutan: null, gPersen: null, fv: null, mosPersen: null }
+            : bank
+              ? { valid: false, alasan: 'DDM tidak digunakan untuk bank. Metode bank yang disyaratkan adalah ROE–Cost of Equity–PBV–growth; modul valuasi bank belum tersedia.', dpsBerkelanjutan: null, gPersen: null, fv: null, mosPersen: null }
+              : valuasiDdm({ tahunan, dividen, harga, kePersen: KE_DASAR_PERSEN })
           const gagal = g.gerbang.filter((x) => x.status === 'GAGAL').map((x) => x.id)
           const belum = g.gerbang.filter((x) => x.status === 'BELUM BISA DIUJI').map((x) => x.id)
           const belumOtomatis = belum.filter((id) => id !== 'G7' && id !== 'Q1')
@@ -584,7 +674,8 @@ export default async function handler(req: any, res: any) {
           hasil.push({
             kode, nama: st.name, sektor: st.sector, industri: st.industry, harga, bank,
             jendela: g.jendela, jendelaPenuh: g.jendelaPenuh, ember: g.ember,
-            gerbang: g.gerbang, gagal, belum, lolosOtomatis, lolosLengkap, ddm: d
+            gerbang: g.gerbang, gagal, belum, lolosOtomatis, lolosLengkap, ddm: d,
+            dataQualityComplete, dataQualityIssues: [...annualQuality, ...bankAnnualQuality].flatMap((q: any) => q.issues ?? []).slice(0, 12)
           })
         }
         const distribusi: Record<string, { LOLOS: number; GAGAL: number; BELUM: number }> = {}
@@ -604,7 +695,8 @@ export default async function handler(req: any, res: any) {
             jendelaPenuh: hasil.filter((h) => h.jendelaPenuh).length,
             lolosOtomatis: hasil.filter((h) => h.lolosOtomatis).length,
             lolosLengkap: hasil.filter((h) => h.lolosLengkap).length,
-            gagalSatu: hasil.filter((h) => h.gagal.length === 1).length
+            gagalSatu: hasil.filter((h) => h.gagal.length === 1).length,
+            dataQualityIncomplete: hasil.filter((h) => !h.dataQualityComplete).length
           },
           distribusi,
           hasil
@@ -617,11 +709,65 @@ export default async function handler(req: any, res: any) {
         let dividen: any[] = []
         try {
           tahunan = (await db.execute({ sql: 'SELECT * FROM fund_tahunan WHERE kode = ? ORDER BY tahun ASC', args: [code] })).rows as any[]
-        } catch { tahunan = [] }
-        try {
           dividen = (await db.execute({ sql: 'SELECT tanggal, jumlah FROM fund_dividen WHERE kode = ? ORDER BY tanggal ASC', args: [code] })).rows as any[]
-        } catch { dividen = [] }
-        const num = (v: any) => (v === null || v === undefined ? null : Number(v))
+        } catch (e) {
+          console.error('[api/fundamental] query gagal', code, e)
+          return res.status(503).json({ error: 'Data fundamental sementara tidak dapat dibaca. Silakan coba lagi.' })
+        }
+        const num = (v: any) => {
+          if (v === null || v === undefined) return null
+          const n = Number(v)
+          return Number.isFinite(n) ? n : null
+        }
+        let dataQuality: any[] = []
+        let dividendQuality: any[] = []
+        let bankMetricsQuality: any[] = []
+        let qualityAvailable = false
+        try {
+          const qr = (await db.execute({
+            sql: 'SELECT kode, tahun, periode_akhir, mata_uang, skala, basis_laporan, status_audit, sumber_ref, line_item_map, validasi, diperbarui FROM fund_tahunan_quality WHERE kode = ? ORDER BY tahun ASC',
+            args: [code]
+          })).rows as any[]
+          qualityAvailable = true
+          dataQuality = qr.map((q: any) => ({
+            tahun: Number(q.tahun),
+            periodeAkhir: q.periode_akhir ?? null,
+            mataUang: q.mata_uang ?? null,
+            skala: num(q.skala),
+            basisLaporan: q.basis_laporan ?? 'TIDAK_DIKETAHUI',
+            statusAudit: q.status_audit ?? 'UNKNOWN',
+            sumberRef: q.sumber_ref ?? null,
+            lineItemMap: (() => { try { return JSON.parse(String(q.line_item_map || '{}')) } catch { return {} } })(),
+            validasi: (() => { try { return JSON.parse(String(q.validasi || '{}')) } catch { return {} } })(),
+            diperbarui: q.diperbarui ?? null
+          }))
+          const dqr = (await db.execute({
+            sql: 'SELECT kode, tanggal, adjustment_basis, corporate_action_ref, sumber_ref, validasi, diperbarui FROM fund_dividen_quality WHERE kode = ? ORDER BY tanggal ASC',
+            args: [code]
+          })).rows as any[]
+          dividendQuality = dqr.map((q: any) => ({
+            tanggal: q.tanggal, adjustmentBasis: q.adjustment_basis ?? 'UNKNOWN',
+            corporateActionRef: q.corporate_action_ref ?? null, sumberRef: q.sumber_ref ?? null,
+            validasi: (() => { try { return JSON.parse(String(q.validasi || '{}')) } catch { return {} } })(),
+            diperbarui: q.diperbarui ?? null
+          }))
+          const bqr = (await db.execute({
+            sql: 'SELECT kode, tahun, metrics, line_item_map, sumber_ref, basis_laporan, status_audit, validasi, diperbarui FROM fund_bank_metrics_quality WHERE kode = ? ORDER BY tahun ASC',
+            args: [code]
+          })).rows as any[]
+          bankMetricsQuality = bqr.map((q: any) => ({
+            tahun: Number(q.tahun),
+            metrics: (() => { try { return JSON.parse(String(q.metrics || '{}')) } catch { return {} } })(),
+            lineItemMap: (() => { try { return JSON.parse(String(q.line_item_map || '{}')) } catch { return {} } })(),
+            sumberRef: q.sumber_ref ?? null, basisLaporan: q.basis_laporan ?? 'TIDAK_DIKETAHUI',
+            statusAudit: q.status_audit ?? 'UNKNOWN',
+            validasi: (() => { try { return JSON.parse(String(q.validasi || '{}')) } catch { return {} } })(),
+            diperbarui: q.diperbarui ?? null
+          }))
+        } catch (e) {
+          console.warn('[api/fundamental] metadata lineage belum tersedia', code, e)
+          qualityAvailable = false
+        }
         let manual: any = null
         try {
           const mr = (await db.execute({ sql: 'SELECT g7, g7_catatan, roic, wacc, diperbarui FROM gerbang_manual WHERE kode = ?', args: [code] })).rows as any[]
@@ -631,6 +777,10 @@ export default async function handler(req: any, res: any) {
         return res.status(200).json({
           manual,
           sumber: 'yfinance (sekunder, UNVERIFIED)',
+          dataQualityStatus: qualityAvailable ? 'METADATA_AVAILABLE' : 'LEGACY_UNVERIFIED',
+          dataQuality,
+          dividendQuality,
+          bankMetricsQuality,
           tahunan: tahunan.map((r: any) => ({
             tahun: Number(r.tahun), pendapatan: num(r.pendapatan), laba_bersih: num(r.laba_bersih),
             ebit: num(r.ebit), dna: num(r.dna), ebitda: num(r.ebitda), cfo: num(r.cfo), capex: num(r.capex),
@@ -709,6 +859,29 @@ export default async function handler(req: any, res: any) {
       return res.status(401).json({ error: 'Kunci admin salah atau belum diatur di server' })
     }
     const body = readBody(req)
+
+    if (path === '/api/sqp-v83/analysis' && method === 'POST') {
+      let input: any
+      let result: any
+      try {
+        input = body?.analysis ?? body
+        result = runSqpV83Analysis(input)
+      } catch (e: any) {
+        return res.status(400).json({ error: e?.message || 'Input analisis V8.3 tidak valid' })
+      }
+      const id = newId('sqp83')
+      const createdAt = new Date().toISOString()
+      try {
+        await db.execute({
+          sql: 'INSERT INTO sqp_v83_analysis_history (id, kode, as_of, status, score, decision, input_json, report_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          args: [id, result.kode, result.asOf, result.status, result.score.score, result.decision.decision, JSON.stringify(input), JSON.stringify(result), createdAt]
+        })
+      } catch (e) {
+        console.error('[api/sqp-v83/analysis] tabel histori belum siap', e)
+        return res.status(503).json({ error: 'Analisis berhasil dihitung tetapi belum tersimpan. Tabel histori V8.3 belum tersedia; migration belum diterapkan.' })
+      }
+      return res.status(200).json({ ok: true, id, result })
+    }
 
     if (path === '/api/manual' && method === 'POST') {
       const kode = String(body.kode || '').trim().toUpperCase()

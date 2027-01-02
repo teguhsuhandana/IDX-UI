@@ -43,3 +43,16 @@ export async function adminWrite<T = unknown>(method: 'POST' | 'DELETE', url: st
   if (r.status === 401) localStorage.removeItem(KEY)
   return parse<T>(r)
 }
+
+// Membaca histori analisis privat memakai kunci admin yang sama dengan operasi tulis.
+export async function adminRead<T = unknown>(url: string): Promise<T> {
+  let key = localStorage.getItem(KEY) || ''
+  if (!key) {
+    key = window.prompt('Masukkan kunci admin:') || ''
+    if (!key) throw new Error('Dibatalkan')
+    localStorage.setItem(KEY, key)
+  }
+  const r = await fetch(url, { headers: { 'x-admin-key': key } })
+  if (r.status === 401) localStorage.removeItem(KEY)
+  return parse<T>(r)
+}

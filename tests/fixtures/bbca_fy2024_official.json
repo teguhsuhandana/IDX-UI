@@ -1,0 +1,71 @@
+{
+  "ticker": "BBCA",
+  "issuer": "PT Bank Central Asia Tbk",
+  "fiscal_year": 2024,
+  "fiscal_period_end": "2024-12-31",
+  "currency": "IDR",
+  "scale": "million",
+  "statement_basis": "consolidated",
+  "audit_status": "audited",
+  "source": {
+    "audited_financial_statements": "https://pustaka.bca.co.id/-/media/Feature/Report/File/S8/Laporan-Diaudit/2025/20250123-audited-financial-statements-bca-1224-indo.pdf",
+    "annual_report": "https://pustaka.bca.co.id/-/media/Feature/Report/File/S8/Laporan-Tahunan/2025/20250306-BCA-AR-2024-ID.pdf"
+  },
+  "annual_financials": {
+    "total_assets": 1449301328,
+    "total_liabilities_and_temporary_syirkah_funds": 1186466241,
+    "total_equity": 262835087,
+    "parent_equity": 262640621,
+    "net_income_total": 54851274,
+    "net_income_attributable_to_parent": 54836305,
+    "operating_cash_flow": 53820229,
+    "cash_and_cash_equivalents": 85482530,
+    "issued_and_fully_paid_shares": 123275050000,
+    "total_liabilities": 1177403108,
+    "temporary_syirkah_funds": 9063133
+  },
+  "bank_metrics": {
+    "roe_pct": 24.6,
+    "nim_pct": 5.8,
+    "npl_gross_pct": 1.8,
+    "npl_net_pct": 0.6,
+    "ldr_pct": 78.4,
+    "car_highlight_pct": 29.4,
+    "car_consolidated_narrative_pct": 29.1,
+    "car_status": "SCOPE_CONFLICT_REQUIRES_RECONCILIATION",
+    "cost_of_credit_pct": null,
+    "net_income_parent": 54836305,
+    "parent_equity": 262640621,
+    "car_pct": null,
+    "line_item_map": {
+      "net_income_parent": "Laba bersih yang dapat didistribusikan kepada pemilik entitas induk",
+      "parent_equity": "Jumlah ekuitas yang dapat diatribusikan kepada pemilik entitas induk",
+      "roe_pct": "Tingkat Pengembalian atas Ekuitas (ROE)",
+      "nim_pct": "Marjin Bunga Bersih (NIM)",
+      "npl_gross_pct": "Rasio Kredit Bermasalah (NPL) bruto",
+      "car_pct": "CAR: 29.4% highlights vs 29.1% consolidated narrative; scope unresolved",
+      "ldr_pct": "Loan to Deposit Ratio (LDR)",
+      "cost_of_credit_pct": "FY2024 actual not confirmed; 0.3% is a FY2025 target"
+    },
+    "validasi": {
+      "net_income_parent": "OK",
+      "parent_equity": "OK",
+      "roe_pct": "OK",
+      "nim_pct": "OK",
+      "npl_gross_pct": "OK",
+      "car_pct": "MISSING_SOURCE",
+      "ldr_pct": "OK",
+      "cost_of_credit_pct": "MISSING_SOURCE"
+    }
+  },
+  "known_mapping_rules": {
+    "parent_profit": "ProfitLossAttributableToOwnersOfParent",
+    "total_profit": "ProfitLoss",
+    "parent_equity": "EquityAttributableToOwnersOfParent",
+    "total_equity": "Equity",
+    "operating_cash_flow": "NetCashFlowsReceivedFromUsedInOperatingActivities",
+    "cash_equivalents": "CashAndCashEquivalents",
+    "caution": "Do not map ProfitLoss to parent profit; do not map consolidated equity to parent equity."
+  },
+  "validation_status": "OFFICIAL_REPORT_GOLDEN_FIXTURE; XBRL ZIP reconciliation pending"
+}

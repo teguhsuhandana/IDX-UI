@@ -1,0 +1,7 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { assessCashFlowQuality, assessDividendSustainability, assessLiquidity } from "../src/web/lib/qualityV83.ts";
+test("cash flow quality calculates CFO/NI, FCF and owner earnings",()=>{const r=assessCashFlowQuality({cfo:150,netIncomeParent:100,maintenanceCapex:30,additionalWorkingCapital:10,nonCashCharges:20});assert.equal(r.status,"COMPLETE");assert.equal(r.cfoToNetIncome,1.5);assert.equal(r.freeCashFlow,120);assert.equal(r.ownerEarnings,80)});
+test("missing maintenance capex blocks owner earnings",()=>assert.equal(assessCashFlowQuality({cfo:150,netIncomeParent:100,maintenanceCapex:null,additionalWorkingCapital:10,nonCashCharges:20}).status,"INCOMPLETE"));
+test("dividend payout above 100 percent warns and two periods debt-funded triggers",()=>{const r=assessDividendSustainability({dps:120,epsParent:100,cfo:50,dividendCashPaid:100,newDebtFunding:true,previousPeriodNewDebtFunding:true});assert.equal(r.payoutPct,120);assert.equal(r.automaticDisqualifier,true);assert.ok(r.warnings.length)});
+test("liquidity checks require user-supplied policy thresholds",()=>{const r=assessLiquidity({adtv3m:1000000,plannedPositionValue:2000000,expectedLiquidationDays:8,bidAskSpreadBps:100,freeFloatPct:5,maxAcceptableLiquidationDays:3,maxAcceptableSpreadBps:50,minFreeFloatPct:10});assert.equal(r.status,"COMPLETE");assert.equal(r.flags.length,4)});

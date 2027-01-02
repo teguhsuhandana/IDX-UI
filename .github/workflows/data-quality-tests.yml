@@ -1,0 +1,36 @@
+name: Fundamental data quality tests
+
+on:
+  push:
+    branches:
+      - main
+      - 'phase2/**'
+  pull_request:
+
+jobs:
+  data-quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run validator tests
+        run: node --experimental-strip-types --test tests/*.test.ts
+      - name: Install frontend dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build frontend and API
+        run: npm run build
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Smoke-test lineage migration (SQLite fixture; not live DB)
+        run: python tests/migration_smoke.py
+      - name: Test official-report golden fixture
+        run: python tests/golden_bbca_test.py
+      - name: Test IDX XBRL XML/ZIP parser
+        run: python -m unittest discover -s tests -p 'test_*.py'
+      - name: Validate migration and seed runner syntax
+        run: node --check tools/apply_turso_migration.mjs && node --check tools/seed_bbca_bank_metrics.mjs
+      - name: Compile data import tools
+        run: python -m py_compile update_fundamental.py tools/parse_idx_xbrl_instance.py tools/inspect_live_turso_schema.py tools/apply_turso_migration.py

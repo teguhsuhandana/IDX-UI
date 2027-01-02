@@ -25,7 +25,8 @@ const GROUPS: { title: string; items: Item[] }[] = [
     { to: '/saham/public-expose', label: 'Public Expose' }
   ] },
   { title: 'Framework', items: [
-    { to: '/framework', label: 'SQP-ID V8.5', icon: BookOpen }
+    { to: '/framework', label: 'SQP-ID V8.5', icon: BookOpen },
+    { to: '/sqp-id-v83', label: 'SQP-ID V8.3 Workbench', icon: BookOpen }
   ] },
   { title: 'Tools', items: [
     { to: '/tools/kalkulator-dividen', label: 'Kalkulator Dividen', icon: Calculator },
