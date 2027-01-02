@@ -1,0 +1,22 @@
+name: Validate stock updater
+on:
+  pull_request:
+    paths:
+      - "update_saham.py"
+      - "update_fundamental.py"
+      - "update_harga_bulanan.py"
+      - "tests/**"
+      - ".github/workflows/validate-updater.yml"
+  workflow_dispatch:
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile updaters
+        run: python -m py_compile update_saham.py update_fundamental.py update_harga_bulanan.py
+      - name: Run numeric safety tests
+        run: python -m unittest discover -s tests -v

@@ -7,6 +7,7 @@ import os
 import csv
 import time
 import datetime
+import math
 import yfinance as yf
 import libsql_client
 
@@ -47,6 +48,20 @@ CREATE TABLE IF NOT EXISTS fund_dividen (
 )""")
 
 
+def optional_finite_float(value):
+    """Konversi angka sumber menjadi float finite; data kosong/invalid menjadi None."""
+    try:
+        number = float(value)
+        return number if math.isfinite(number) else None
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def has_usable_fundamental_data(values):
+    """True hanya bila setidaknya satu metrik laporan benar-benar tersedia."""
+    return any(value is not None for value in values.values())
+
+
 def ambil(df, kandidat, kolom):
     """Nilai baris pertama yang ditemukan pada kolom tahun kolom. None bila tidak ada.
     Kolom tahun yang tidak ada di laporan ini (neraca/arus kas bisa beda tahun) dikosongkan, bukan membatalkan emiten."""
@@ -55,11 +70,7 @@ def ambil(df, kandidat, kolom):
     for nama in kandidat:
         if nama in df.index:
             v = df.loc[nama, kolom]
-            try:
-                f = float(v)
-                return None if f != f else f  # buang NaN
-            except (TypeError, ValueError):
-                return None
+            return optional_finite_float(v)
     return None
 
 
@@ -86,25 +97,45 @@ def proses(kode):
             "kas": ambil(bal, BARIS["kas"], kol),
             "saham": ambil(bal, BARIS["saham"], kol),
         }
+        if not has_usable_fundamental_data(nilai):
+            print(f"[WARN] {kode} {tahun}: tidak ada metrik fundamental yang cocok dengan baris Yahoo; baris dilewati")
+            continue
         client.execute(
             "INSERT INTO fund_tahunan (kode, tahun, pendapatan, laba_bersih, ebit, dna, ebitda, cfo, capex, ekuitas, utang, kas, saham, sumber, diambil) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'yfinance', ?) "
-            "ON CONFLICT(kode, tahun) DO UPDATE SET pendapatan=excluded.pendapatan, laba_bersih=excluded.laba_bersih, "
-            "ebit=excluded.ebit, dna=excluded.dna, ebitda=excluded.ebitda, cfo=excluded.cfo, capex=excluded.capex, "
-            "ekuitas=excluded.ekuitas, utang=excluded.utang, kas=excluded.kas, saham=excluded.saham, diambil=excluded.diambil",
+            "ON CONFLICT(kode, tahun) DO UPDATE SET "
+            "pendapatan=COALESCE(excluded.pendapatan, fund_tahunan.pendapatan), "
+            "laba_bersih=COALESCE(excluded.laba_bersih, fund_tahunan.laba_bersih), "
+            "ebit=COALESCE(excluded.ebit, fund_tahunan.ebit), "
+            "dna=COALESCE(excluded.dna, fund_tahunan.dna), "
+            "ebitda=COALESCE(excluded.ebitda, fund_tahunan.ebitda), "
+            "cfo=COALESCE(excluded.cfo, fund_tahunan.cfo), "
+            "capex=COALESCE(excluded.capex, fund_tahunan.capex), "
+            "ekuitas=COALESCE(excluded.ekuitas, fund_tahunan.ekuitas), "
+            "utang=COALESCE(excluded.utang, fund_tahunan.utang), "
+            "kas=COALESCE(excluded.kas, fund_tahunan.kas), "
+            "saham=COALESCE(excluded.saham, fund_tahunan.saham), diambil=excluded.diambil",
             [kode, tahun, nilai["pendapatan"], nilai["laba_bersih"], nilai["ebit"], nilai["dna"], nilai["ebitda"],
              nilai["cfo"], nilai["capex"], nilai["ekuitas"], nilai["utang"], nilai["kas"], nilai["saham"], diambil],
         )
         tahun_ditulis += 1
 
+    if tahun_ditulis == 0:
+        raise ValueError("tidak ada tahun dengan metrik fundamental yang berhasil dipetakan")
+
     try:
         dv = tk.dividends
         if dv is not None and not dv.empty:
             for tgl, jml in dv.items():
+                jumlah = optional_finite_float(jml)
+                if jumlah is None or jumlah <= 0:
+                    print(f"[WARN] {kode} {tgl}: nilai dividen kosong/invalid, baris dilewati")
+                    continue
                 client.execute(
                     "INSERT INTO fund_dividen (kode, tanggal, jumlah, sumber, diambil) VALUES (?, ?, ?, 'yfinance', ?) "
-                    "ON CONFLICT(kode, tanggal) DO UPDATE SET jumlah=excluded.jumlah, diambil=excluded.diambil",
-                    [kode, tgl.strftime("%Y-%m-%d"), float(jml), diambil],
+                    "ON CONFLICT(kode, tanggal) DO UPDATE SET "
+                    "jumlah=COALESCE(excluded.jumlah, fund_dividen.jumlah), diambil=excluded.diambil",
+                    [kode, tgl.strftime("%Y-%m-%d"), jumlah, diambil],
                 )
     except Exception as e:
         print(f"[WARN] {kode} dividen: {e}")
@@ -114,18 +145,24 @@ def proses(kode):
 def main():
     with open(SEED, newline="", encoding="utf-8") as f:
         kodes = [r["code"] for r in csv.DictReader(f)]
+    if not kodes:
+        raise SystemExit("Updater fundamental gagal: daftar emiten kosong.")
     ok = skip = 0
-    for kode in kodes:
-        try:
-            n = proses(kode)
-            ok += 1
-            print(f"[OK] {kode} | tahun {n}")
-        except Exception as e:
-            skip += 1
-            print(f"[SKIP] {kode}: {str(e)[:120]}")
-        time.sleep(1.0)  # jeda agar tidak membebani sumber
-    print(f"Selesai. OK={ok} SKIP={skip}")
-    client.close()
+    try:
+        for kode in kodes:
+            try:
+                n = proses(kode)
+                ok += 1
+                print(f"[OK] {kode} | tahun {n}")
+            except Exception as e:
+                skip += 1
+                print(f"[SKIP] {kode}: {str(e)[:120]}")
+            time.sleep(1.0)  # jeda agar tidak membebani sumber
+        print(f"REKAP FUNDAMENTAL: TOTAL={len(kodes)} OK={ok} SKIP={skip}")
+        if ok == 0:
+            raise SystemExit("Updater fundamental gagal: tidak ada emiten berhasil diproses.")
+    finally:
+        client.close()
 
 
 if __name__ == "__main__":

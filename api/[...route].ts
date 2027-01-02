@@ -407,7 +407,10 @@ async function loadStocks(): Promise<any[]> {
   return master.rows.map((s: any) => {
     const p: any = priceMap.get(String(s.code)) || {}
     let months: number[] = []
-    try { months = JSON.parse(String(s.div_months || '[]')) } catch { months = [] }
+    try {
+      const parsed = JSON.parse(String(s.div_months || '[]'))
+      months = Array.isArray(parsed) ? parsed.filter((m: unknown) => Number.isInteger(m) && Number(m) >= 1 && Number(m) <= 12) : []
+    } catch { months = [] }
     const o = {
       code: String(s.code),
       name: String(s.name || s.code),
@@ -487,6 +490,7 @@ export default async function handler(req: any, res: any) {
         const sudahAda = new Set<string>()
         // Kejadian nyata (historis), dari ex-date tercatat
         for (const r of [...rLalu, ...rIni, ...rDepan]) {
+          if (r.jumlah === null || r.jumlah === undefined || !Number.isFinite(Number(r.jumlah)) || Number(r.jumlah) <= 0) continue
           const tgl = String(r.tanggal)
           if (tgl.slice(0, 7) === bulan) sudahAda.add(`${r.kode}|${tgl.slice(8)}`)
           for (const a of acaraDariExDate({ kode: String(r.kode), exDate: tgl, dps: Number(r.jumlah), sumber: 'historis' })) {
@@ -529,7 +533,9 @@ export default async function handler(req: any, res: any) {
           dividen = (await db.execute({ sql: 'SELECT tanggal, jumlah FROM fund_dividen WHERE kode = ? ORDER BY tanggal ASC', args: [code] })).rows as any[]
         } catch { dividen = [] }
         const seri: BulanHarga[] = harga.map((r: any) => ({ bulan: String(r.bulan), close: Number(r.close) }))
-        const divEv: DivEvent[] = dividen.map((r: any) => ({ tanggal: String(r.tanggal), jumlah: Number(r.jumlah) }))
+        const divEv: DivEvent[] = dividen
+          .filter((r: any) => r.jumlah !== null && r.jumlah !== undefined && Number.isFinite(Number(r.jumlah)) && Number(r.jumlah) > 0)
+          .map((r: any) => ({ tanggal: String(r.tanggal), jumlah: Number(r.jumlah) }))
         const baris = simulasiDrip({ harga: seri, dividen: divEv, modal, bulanan, tahun })
         const ringkas = ringkasanDrip(baris, seri)
         res.setHeader?.('Cache-Control', 's-maxage=3600, stale-while-revalidate=86400')
@@ -555,6 +561,7 @@ export default async function handler(req: any, res: any) {
         }
         const dividenMap = new Map<string, Dividen[]>()
         for (const r of dRows) {
+          if (r.jumlah === null || r.jumlah === undefined || !Number.isFinite(Number(r.jumlah)) || Number(r.jumlah) <= 0) continue
           const k = String(r.kode)
           const arr = dividenMap.get(k) ?? []
           arr.push({ tanggal: String(r.tanggal), jumlah: Number(r.jumlah) })
@@ -636,7 +643,9 @@ export default async function handler(req: any, res: any) {
             ebit: num(r.ebit), dna: num(r.dna), ebitda: num(r.ebitda), cfo: num(r.cfo), capex: num(r.capex),
             ekuitas: num(r.ekuitas), utang: num(r.utang), kas: num(r.kas), saham: num(r.saham)
           })),
-          dividen: dividen.map((r: any) => ({ tanggal: String(r.tanggal), jumlah: Number(r.jumlah) }))
+          dividen: dividen
+            .filter((r: any) => r.jumlah !== null && r.jumlah !== undefined && Number.isFinite(Number(r.jumlah)) && Number(r.jumlah) > 0)
+            .map((r: any) => ({ tanggal: String(r.tanggal), jumlah: Number(r.jumlah) }))
         })
       }
 
@@ -646,6 +655,7 @@ export default async function handler(req: any, res: any) {
         const divRowsAll = await loadRows('SELECT kode, tanggal, jumlah FROM fund_dividen ORDER BY tanggal ASC')
         const divByCode = new Map<string, { tanggal: string; jumlah: number }[]>()
         for (const r of divRowsAll) {
+          if (r.jumlah === null || r.jumlah === undefined || !Number.isFinite(Number(r.jumlah)) || Number(r.jumlah) <= 0) continue
           const k = String(r.kode)
           const arr = divByCode.get(k) ?? []
           arr.push({ tanggal: String(r.tanggal), jumlah: Number(r.jumlah) })
